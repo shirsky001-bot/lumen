@@ -362,8 +362,8 @@ pub struct Config {
     pub pages: Vec<Page>,
     pub dock_items: Vec<Item>,
     pub hidden: Vec<String>,
-    /// show vivo / BBK / iQOO system apps in the drawer (off: they are hidden; the dock and launching still work)
-    pub show_vivo: bool,
+    /// hide vivo / BBK / iQOO system apps from the drawer and search (default on; the dock and launching still work)
+    pub hide_vivo: bool,
     /// the "turn on Accessibility to lock" explanation was shown once
     pub lock_hinted: bool,
     /// every app seen so far, to notice new ones
@@ -448,7 +448,7 @@ impl Default for Config {
             pages: vec![Page::default()],
             dock_items: vec![],
             hidden: vec![],
-            show_vivo: false,
+            hide_vivo: true,
             lock_hinted: false,
             known: vec![],
             names: HashMap::new(),
@@ -462,15 +462,20 @@ impl Default for Config {
 
 /// vivo / BBK / iQOO system packages (Funtouch OS bloat). Prefix match on the package name.
 pub fn is_vivo(pkg: &str) -> bool {
-    let p = pkg.to_ascii_lowercase();
-    ["com.vivo", "com.bbk.", "com.iqoo.", "com.android.bbk"].iter().any(|x| p.starts_with(x))
+    // no allocation: this runs for every app on every drawer frame
+    ["com.vivo", "com.bbk.", "com.iqoo.", "com.android.bbk"].iter().any(|x| pkg.len() >= x.len() && pkg.as_bytes()[..x.len()].eq_ignore_ascii_case(x.as_bytes()))
 }
 
 impl Config {
-    /// left out of the drawer's lists: hidden by the user, or a vivo app while "Tampilkan app Vivo" is off.
-    /// Only a display filter: the dock, home screen, launching and search-by-name are untouched.
+    /// a vivo app while "Sembunyikan semua app Vivo" is on (the default)
+    pub fn vivo_hidden(&self, pkg: &str) -> bool {
+        self.hide_vivo && is_vivo(pkg)
+    }
+
+    /// left out of the drawer's lists: hidden by the user, or a vivo app while "Sembunyikan semua app Vivo" is on.
+    /// Only a display filter: the dock, home screen and launching are untouched.
     pub fn drawer_hidden(&self, pkg: &str) -> bool {
-        self.hidden.iter().any(|p| p == pkg) || (!self.show_vivo && is_vivo(pkg))
+        self.hidden.iter().any(|p| p == pkg) || (self.hide_vivo && is_vivo(pkg))
     }
 
     /// Changes the look and the signature widgets. The user's apps stay, they are only repacked.
@@ -928,7 +933,7 @@ mod vivo_tests {
         for p in ["com.android.camera", "com.android.contacts", "com.android.settings", "org.mozilla.firefox"] {
             assert!(!c.drawer_hidden(p), "{p}");
         }
-        c.show_vivo = true;
+        c.hide_vivo = false;
         assert!(!c.drawer_hidden("com.vivo.browser"));
     }
 
@@ -937,6 +942,6 @@ mod vivo_tests {
         let mut c = Config::default();
         c.apply_preset(Preset::Mono);
         assert_eq!(c.drawer, DrawerStyle::Text);
-        assert!(!c.show_vivo);
+        assert!(c.hide_vivo);
     }
 }

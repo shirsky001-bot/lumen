@@ -102,17 +102,30 @@ fn nav_row(ui: &mut Ui, c: &Ctl, glyph: &str, title: &str, sub: &str, badge: boo
 }
 
 fn switch_row(ui: &mut Ui, c: &mut Ctl, title: &str, sub: &str, v: &mut bool) {
-    let h = if sub.is_empty() { 56.0 } else { 66.0 };
-    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), h), Sense::click());
-    if resp.clicked() {
+    switch_row_ex(ui, c, title, sub, v, true);
+}
+
+/// A switch row whose subtitle wraps instead of running off the edge. `enabled == false` greys it out and shows it
+/// as off (the effective state), for settings that something else is currently overriding.
+fn switch_row_ex(ui: &mut Ui, c: &mut Ctl, title: &str, sub: &str, v: &mut bool, enabled: bool) {
+    let avail = ui.available_width();
+    let text_w = (avail - 6.0 - 52.0 - 34.0 - 14.0).max(80.0);
+    let dim = if enabled { c.pal.dim } else { c.pal.dim.gamma_multiply(0.6) };
+    let tcol = if enabled { c.pal.text } else { c.pal.text.gamma_multiply(0.6) };
+    let galley = (!sub.is_empty()).then(|| ui.painter().layout(sub.to_string(), c.body(13.0, false), dim, text_w));
+    let h = galley.as_ref().map_or(56.0, |g| (22.0 + 4.0 + g.size().y + 16.0).max(66.0));
+    let (rect, resp) = ui.allocate_exact_size(vec2(avail, h), Sense::click());
+    if resp.clicked() && enabled {
         *v = !*v;
         c.changed = true;
     }
-    let t = ui.ctx().animate_bool_with_time(resp.id, *v, 0.15);
+    let on = *v && enabled;
+    let t = ui.ctx().animate_bool_with_time(resp.id, on, 0.15);
     let p = ui.painter();
-    p.text(rect.left_center() + vec2(6.0, if sub.is_empty() { 0.0 } else { -10.0 }), Align2::LEFT_CENTER, title, c.body(16.0, false), c.pal.text);
-    if !sub.is_empty() {
-        p.text(rect.left_center() + vec2(6.0, 11.0), Align2::LEFT_CENTER, sub, c.body(13.0, false), c.pal.dim);
+    let title_y = if galley.is_some() { rect.top() + 8.0 + 11.0 } else { rect.center().y };
+    p.text(pos2(rect.left() + 6.0, title_y), Align2::LEFT_CENTER, title, c.body(16.0, false), tcol);
+    if let Some(g) = galley {
+        p.galley(pos2(rect.left() + 6.0, title_y + 15.0), g, dim);
     }
     let track = Rect::from_center_size(rect.right_center() - vec2(34.0, 0.0), vec2(52.0, 30.0));
     let off = if c.pal.light { Color32::from_gray(200) } else { Color32::from_gray(80) };
@@ -121,9 +134,10 @@ fn switch_row(ui: &mut Ui, c: &mut Ctl, title: &str, sub: &str, v: &mut bool) {
         (off.g() as f32 + (c.pal.accent.g() as f32 - off.g() as f32) * t) as u8,
         (off.b() as f32 + (c.pal.accent.b() as f32 - off.b() as f32) * t) as u8,
     );
+    let col = if enabled { col } else { col.gamma_multiply(0.5) };
     p.rect_filled(track, cr(15.0), col);
     let thumb_x = track.left() + 15.0 + t * 22.0;
-    p.circle_filled(pos2(thumb_x, track.center().y), 11.0 + 2.0 * t, if t > 0.5 { c.pal.on_accent } else { Color32::WHITE });
+    p.circle_filled(pos2(thumb_x, track.center().y), 11.0 + 2.0 * t, if t > 0.5 { c.pal.on_accent } else { Color32::WHITE }.gamma_multiply(if enabled { 1.0 } else { 0.6 }));
 }
 
 fn slider_row(ui: &mut Ui, c: &mut Ctl, title: &str, v: &mut f32, range: std::ops::RangeInclusive<f32>, shown: String) {
@@ -516,18 +530,20 @@ fn look_page(ui: &mut Ui, l: &mut Lumen, c: &mut Ctl) {
         swatches(ui, c, &mut l.cfg.accent);
     }
     section(ui, c, "Frosted glass (iOS style)");
-    switch_row(ui, c, "Frosted glass", "Dock and search blur your actual wallpaper", &mut l.cfg.real_glass);
+    // greyed and shown off while light mode or a live wallpaper overrides it, so the switch never contradicts the note
+    let glass_blocked = l.light || l.wallpaper_live;
+    switch_row_ex(ui, c, "Frosted glass", "Dock and search blur your actual wallpaper", &mut l.cfg.real_glass, !glass_blocked);
     if l.cfg.real_glass {
         if l.wallpaper_live {
             note(ui, c, "Not available with a live wallpaper. Pick a normal picture to see it.");
+        } else if l.light {
+            note(ui, c, "Turned off by light mode (Settings > Performance).");
         } else if !l.wallpaper_access {
             note(ui, c, "Android only lets an app read your wallpaper with \"All files access\". Lumen uses it for nothing else, and the picture never leaves your phone.");
             ui.add_space(8.0);
             if button(ui, c, ph::IMAGE, "Allow wallpaper access", true) {
                 platform::request_wallpaper_access();
             }
-        } else if l.light {
-            note(ui, c, "Turned off by light mode (Settings > Performance).");
         } else if l.glass.active() {
             note(ui, c, "On. It shows on the iOS dock and the Search capsule.");
         } else {
@@ -628,7 +644,7 @@ fn drawer_page(ui: &mut Ui, l: &mut Lumen, c: &mut Ctl) {
     let shown = format!("{}%", (l.cfg.drawer_opacity * 100.0) as i32);
     slider_row(ui, c, "Opacity", &mut l.cfg.drawer_opacity, 0.5..=1.0, shown);
     section(ui, c, "Hidden apps");
-    switch_row(ui, c, "Tampilkan app Vivo", "Show vivo, BBK and iQOO system apps in the drawer. Off keeps them out of the list; the dock and launching still work.", &mut l.cfg.show_vivo);
+    switch_row(ui, c, "Sembunyikan semua app Vivo", "Hide vivo, BBK and iQOO system apps from the drawer and from search. The dock and launching still work.", &mut l.cfg.hide_vivo);
     if l.cfg.hidden.is_empty() {
         note(ui, c, "No hidden apps. Long-press an app in the drawer and choose Hide.");
     } else {

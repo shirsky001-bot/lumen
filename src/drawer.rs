@@ -20,7 +20,8 @@ pub fn results(l: &Lumen, q: &str) -> Vec<Row> {
     let mut starts: Vec<&App> = vec![];
     let mut contains: Vec<&App> = vec![];
     for a in l.apps.iter() {
-        if l.cfg.drawer_hidden(&a.pkg) && q.is_empty() {
+        // vivo apps stay out of search too; apps hidden by hand still show up when you type their name
+        if l.cfg.vivo_hidden(&a.pkg) || (l.cfg.drawer_hidden(&a.pkg) && q.is_empty()) {
             continue;
         }
         let name = l.cfg.label(a).to_lowercase();

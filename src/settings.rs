@@ -697,7 +697,7 @@ fn gestures_page(ui: &mut Ui, l: &mut Lumen, c: &mut Ctl) {
     if l.cfg.lumen_lock {
         note(ui, c, "Kunci sistem tidak pernah dimatikan. Kalau Lumen gagal muncul, yang tampil lock screen bawaan HP seperti biasa.");
         note(ui, c, "Agar selalu muncul di Funtouch OS: 1) Setelan > Baterai > Konsumsi daya latar belakang > Lumen: Izinkan / Jangan batasi. 2) i Manager > Manajemen aplikasi > Mulai otomatis (Autostart) > aktifkan Lumen. 3) Info aplikasi Lumen > Izin > Tampilkan jendela pop-up saat berjalan di latar belakang: Izinkan. 4) Kunci Lumen di layar Terbaru (tarik kartu ke bawah / ikon gembok) bila ada.");
-        note(ui, c, "Cara pakai: matikan layar, nyalakan lagi, geser ke atas untuk membuka (sistem minta PIN / sidik jari). Ketuk 2x untuk mematikan layar (perlu Lumen di Aksesibilitas).");
+        note(ui, c, "Cara pakai: matikan layar, nyalakan lagi, geser ke atas untuk membuka (sistem minta PIN / sidik jari). Setelah 8 detik tanpa sentuhan layarnya meredup; ketuk 2x untuk menyalakannya lagi. Setelah buka kunci kamu kembali ke app terakhir.");
         if button(ui, c, ph::GEAR, "Buka info aplikasi Lumen", false) {
             platform::app_info("dev.voer.lumen");
         }

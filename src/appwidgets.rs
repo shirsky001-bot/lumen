@@ -165,6 +165,9 @@ impl AppWidgets {
     /// A widget is painted this frame: note it as on screen; a picture right away the first time or after a resize.
     /// Later pictures come from the watcher when the widget changes.
     pub fn request(&self, wid: i32, w_px: f32, h_px: f32, now: f64) {
+        if crate::bridge::SAFE.load(std::sync::atomic::Ordering::Relaxed) {
+            return; // safe start: no widget pictures this run
+        }
         let (w, h) = (((w_px / 8.0).round() as i32 * 8).max(8), ((h_px / 8.0).round() as i32 * 8).max(8));
         self.seen.borrow_mut().insert(wid, (w, h));
         let mut asked = self.asked.borrow_mut();

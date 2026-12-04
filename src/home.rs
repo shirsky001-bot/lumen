@@ -218,9 +218,6 @@ impl Lumen {
             if self.dialog.is_some() {
                 self.dialog_ui(ctx, screen);
             }
-            if self.panel || self.panel_t.x > 0.01 {
-                self.panel_ui(ctx, screen);
-            }
         }
         if self.whats_new.is_some() || self.notes_t.x > 0.01 {
             self.whats_new_ui(ctx, screen);
@@ -365,7 +362,7 @@ impl Lumen {
     }
 
     fn overlay_blocks_home(&self) -> bool {
-        self.drawer > 0.02 || self.panel || self.panel_t.x > 0.05 || self.menu.is_some() || self.dialog.is_some() || self.widget_picker || self.search_open || self.search_t.x > 0.02 || self.whats_new.is_some()
+        self.drawer > 0.02 || self.menu.is_some() || self.dialog.is_some() || self.widget_picker || self.search_open || self.search_t.x > 0.02 || self.whats_new.is_some()
     }
 
     // ───────────────────────────── painting ─────────────────────────────

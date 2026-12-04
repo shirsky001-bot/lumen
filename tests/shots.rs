@@ -603,20 +603,12 @@ fn long_press_menu_item_click() {
     }
 }
 
-fn notif(key: &str, title: &str) -> lumen::Notif {
-    lumen::Notif { key: key.into(), pkg: "com.whatsapp".into(), title: title.into(), text: "Pesan baru".into(), when: 0, clearable: true }
-}
-
-/// Swipe down on home opens Lumen's panel; a tap opens (and closes) a notification; a sideways swipe dismisses one.
+/// Swipe down on home asks for the native notification panel (PanelActivity, Kotlin views).
 #[test]
 fn swipe_down_panel() {
     let mut h = make(Preset::Mono, |c| c.swipe_down = lumen::Action::Panel);
     settle(&mut h);
-    {
-        let l = lumen(&mut h);
-        l.notif_access = true;
-        l.notifs = vec![notif("a", "Andi"), notif("b", "Budi"), notif("c", "Citra")];
-    }
+    let before = lumen::panel_opens();
     let p = Pos2::new(200.0, 300.0);
     touch_down(&h, p);
     h.step();
@@ -626,44 +618,12 @@ fn swipe_down_panel() {
     }
     touch_up(&h, Pos2::new(200.0, 500.0));
     settle(&mut h);
-    assert!(lumen(&mut h).panel, "swipe down should open the panel");
-    shot(&mut h, "panel-mono");
-    // swipe the second row away
-    let y2 = 162.0 + 74.0 + 37.0;
-    touch_down(&h, Pos2::new(100.0, y2));
-    h.step();
-    for i in 1..=10 {
-        touch_move(&h, Pos2::new(100.0 + i as f32 * 25.0, y2));
-        h.step();
+    // the request goes through the background worker
+    for _ in 0..50 {
+        if lumen::panel_opens() > before {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
     }
-    touch_up(&h, Pos2::new(350.0, y2));
-    settle(&mut h);
-    let keys: Vec<String> = lumen(&mut h).notifs.iter().map(|n| n.key.clone()).collect();
-    assert_eq!(keys, vec!["a".to_string(), "c".to_string()], "swiped row should be dismissed");
-    // tap the first row: it opens and the panel closes
-    let y1 = 162.0 + 37.0;
-    touch_down(&h, Pos2::new(150.0, y1));
-    h.step();
-    touch_up(&h, Pos2::new(150.0, y1));
-    settle(&mut h);
-    assert!(!lumen(&mut h).panel, "tapping a notification closes the panel");
-    assert!(!lumen(&mut h).notifs.iter().any(|n| n.key == "a"));
-}
-
-#[test]
-fn lock_screen_shot() {
-    let mut h = make(Preset::Mono, |c| {
-        c.lumen_lock = true;
-        c.seeded = true;
-    });
-    settle(&mut h);
-    {
-        let l = lumen(&mut h);
-        l.notif_access = true;
-        l.notifs = vec![notif("a", "Andi"), notif("b", "Budi")];
-        l.lock = Some(Default::default());
-    }
-    settle(&mut h);
-    shot(&mut h, "lock-mono");
-    assert!(lumen(&mut h).lock.is_some());
+    assert!(lumen::panel_opens() > before, "swipe down should open the native panel");
 }

@@ -40,7 +40,7 @@ mod entry {
     static FRAMES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     static MARKER: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
 
-    /// Start-up guard. A marker file says "a start is under way". It is removed after a few frames have been drawn.
+    /// Start-up guard. A marker file says "a start is under way". It is removed 2 s after the first frame.
     /// If the next start still finds it, the last one never got there (black, stuck): this run starts in safe mode,
     /// without the Lumen panel and widget pictures. And if no frame appears within 12 s, the process is
     /// ended so Android starts it again (into safe mode) instead of leaving a black screen. At most 3 tries.
@@ -54,10 +54,31 @@ mod entry {
         let _ = std::fs::write(&marker, (tries + 1).to_string());
         let _ = MARKER.set(marker);
         std::thread::spawn(move || {
-            std::thread::sleep(std::time::Duration::from_secs(12));
-            if FRAMES.load(std::sync::atomic::Ordering::Relaxed) == 0 && tries < 3 {
-                log::error!("no frame after 12 s: ending the process so Android restarts it");
-                platform::kill_self();
+            // A start counts as good once a frame has been drawn and the app has then stayed up for 2 s (egui only
+            // repaints when something changes, so counting frames could leave the marker behind on an idle home screen).
+            let t0 = std::time::Instant::now();
+            let mut first: Option<std::time::Instant> = None;
+            loop {
+                std::thread::sleep(std::time::Duration::from_millis(250));
+                let frames = FRAMES.load(std::sync::atomic::Ordering::Relaxed);
+                if frames > 0 && first.is_none() {
+                    first = Some(std::time::Instant::now());
+                }
+                if let Some(f) = first {
+                    if f.elapsed() >= std::time::Duration::from_secs(2) {
+                        if let Some(m) = MARKER.get() {
+                            let _ = std::fs::remove_file(m);
+                        }
+                        if crate::bridge::SAFE.load(std::sync::atomic::Ordering::Relaxed) {
+                            platform::toast("Mode aman: Lumen gagal mulai tadi, panel Lumen dan gambar widget dimatikan sementara. Buka ulang Lumen untuk kembali normal.");
+                        }
+                        return;
+                    }
+                } else if t0.elapsed() >= std::time::Duration::from_secs(12) && tries < 3 {
+                    log::error!("no frame after 12 s: ending the process so Android restarts it");
+                    platform::kill_self();
+                    return;
+                }
             }
         });
     }
@@ -71,11 +92,7 @@ mod entry {
             if let Some(c) = frame.info().cpu_usage {
                 self.0.note_cpu(c);
             }
-            if FRAMES.fetch_add(1, std::sync::atomic::Ordering::Relaxed) == 5 {
-                if let Some(m) = MARKER.get() {
-                    let _ = std::fs::remove_file(m);
-                }
-            }
+            FRAMES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             // a bug must never take the home screen down with it: skip the frame, reset what was in flight
             let l = &mut self.0;
             if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| l.frame(ui))).is_err() {

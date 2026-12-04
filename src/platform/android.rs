@@ -1076,13 +1076,32 @@ pub fn wallpaper_live() -> bool {
 
 // ───────────── native panel and lock screen (Kotlin views; nothing here runs at start-up) ─────────────
 
-/// Opens Lumen's notification panel (PanelActivity, plain Android views).
-pub fn open_panel() {
+/// Opens Lumen's notification panel (PanelActivity, plain Android views). False when the call itself failed:
+/// then the caller falls back to the system shade. (Java falls back too, and writes what went wrong to last-crash.txt.)
+pub fn open_panel() -> bool {
     with(|env, act| {
         let cls = glue(env, act, "dev.voer.lumen.Glue")?;
         env.call_static_method(&cls, "openPanel", "(Landroid/app/Activity;)V", &[JValue::Object(act)])?;
         Ok(())
+    })
+    .is_some()
+}
+
+/// A short toast, from Java's UI thread.
+pub fn toast(text: &str) {
+    with(|env, act| {
+        let cls = glue(env, act, "dev.voer.lumen.Glue")?;
+        let t = env.new_string(text)?;
+        env.call_static_method(&cls, "toast", "(Landroid/app/Activity;Ljava/lang/String;)V", &[JValue::Object(act), JValue::Object(&t)])?;
+        Ok(())
     });
+}
+
+/// Writes a line into last-crash.txt (shown in Settings > Performance > diagnostics).
+pub fn note_failure(text: &str) {
+    if let Some(dir) = crate::app::FILES_DIR.get() {
+        let _ = std::fs::write(std::path::Path::new(dir).join("last-crash.txt"), text);
+    }
 }
 
 /// The lock screen setting changed: LockGuard keeps it (SharedPreferences) and starts or stops itself.

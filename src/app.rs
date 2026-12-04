@@ -924,7 +924,12 @@ impl Lumen {
             Action::Search => self.open_search(),
             Action::Notifications => crate::bridge::bg(platform::expand_notifications),
             Action::Panel if crate::bridge::SAFE.load(std::sync::atomic::Ordering::Relaxed) => crate::bridge::bg(platform::expand_notifications),
-            Action::Panel => crate::bridge::bg(platform::open_panel),
+            Action::Panel => crate::bridge::bg(|| {
+                if !platform::open_panel() {
+                    platform::note_failure("panel: the call into Java failed; opened the system shade instead");
+                    platform::expand_notifications();
+                }
+            }),
             Action::QuickSettings => crate::bridge::bg(platform::expand_quick_settings),
             Action::LockScreen => {
                 if !platform::lock_screen() {

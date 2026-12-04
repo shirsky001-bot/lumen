@@ -127,8 +127,8 @@ fn outline(rgba: &mut [u8], size: usize) {
     }
 }
 
-fn cache_file(dir: &std::path::Path, app: &App, px: i32, mono: bool, pack: u32) -> PathBuf {
-    dir.join(hash(&format!("{}|{}|{}|{}|{}|{}|v4", app.pkg, app.cls, app.stamp, px, mono, pack)))
+fn cache_file(dir: &std::path::Path, app: &App, px: i32, mono: bool, pack: u32, outline: bool) -> PathBuf {
+    dir.join(hash(&format!("{}|{}|{}|{}|{}|{}|{}|v5", app.pkg, app.cls, app.stamp, px, mono, pack, outline)))
 }
 
 fn read_cache(path: &std::path::Path, px: i32) -> Option<platform::RawIcon> {
@@ -169,10 +169,14 @@ impl Icons {
                         Ok(Ok(r)) => r,
                         _ => return,
                     };
-                    let path = cache_file(&dir, &req.app, req.style.px, req.style.mono, req.style.pack);
+                    let path = cache_file(&dir, &req.app, req.style.px, req.style.mono, req.style.pack, req.style.outline);
                     let raw = std::panic::catch_unwind(|| {
                         read_cache(&path, req.style.px).or_else(|| {
-                            let r = platform::load_icon(&req.app, req.style.px, req.style.mono)?;
+                            let mut r = platform::load_icon(&req.app, req.style.px, req.style.mono)?;
+                            // the outline look is generated once and stored: later launches just read the file
+                            if r.mono && req.style.outline {
+                                outline(&mut r.rgba, r.size);
+                            }
                             write_cache(&path, &r);
                             Some(r)
                         })
@@ -182,8 +186,6 @@ impl Icons {
                         let mut rgba = raw.rgba;
                         if !raw.mono {
                             mask(&mut rgba, raw.size, req.style);
-                        } else if req.style.outline {
-                            outline(&mut rgba, raw.size);
                         }
                         (ColorImage::from_rgba_premultiplied([raw.size, raw.size], &rgba), raw.mono)
                     });

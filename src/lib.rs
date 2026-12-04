@@ -24,7 +24,7 @@ mod widgets;
 
 pub use app::Lumen;
 pub use app::Dialog;
-pub use config::{Config, Item, Mode, Preset};
+pub use config::{Config, Item, Mode, Placed, Preset};
 pub use platform::files_dir;
 pub use settings::SettingsPage;
 

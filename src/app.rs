@@ -515,8 +515,11 @@ impl Lumen {
             }
             self.cfg.known = self.apps.iter().map(|x| x.pkg.clone()).collect();
             // load every icon in the background now, so the drawer never waits for one
-            if let Some(ic) = self.icons.as_mut() {
-                ic.prefetch_all(&self.apps);
+            // (Minimal Mono's drawer is text only, so it skips this: no 100+ icon decodes on a mid-range phone)
+            if self.cfg.preset != crate::config::Preset::Mono {
+                if let Some(ic) = self.icons.as_mut() {
+                    ic.prefetch_all(&self.apps);
+                }
             }
             let known: std::collections::HashSet<&str> = self.apps.iter().map(|a| a.pkg.as_str()).collect();
             self.cfg.tidy(&|p| known.contains(p));
@@ -575,7 +578,7 @@ impl Lumen {
         } else if snap.battery.is_some() && !want_wall && flag.exists() {
             let _ = std::fs::remove_file(&flag);
         }
-        let want_glass = self.cfg.real_glass && !self.light && self.wallpaper_access && !self.wallpaper_live;
+        let want_glass = self.cfg.real_glass && self.cfg.preset != crate::config::Preset::Mono && !self.light && self.wallpaper_access && !self.wallpaper_live;
         if want_glass {
             self.glass.start(ctx);
             self.glass.poll();
@@ -906,8 +909,15 @@ impl Lumen {
             Action::QuickSettings => crate::bridge::bg(platform::expand_quick_settings),
             Action::LockScreen => {
                 if !platform::lock_screen() {
-                    platform::ask_lock_access();
-                    self.toast(ctx, "Turn on Lumen in Accessibility to lock with a double tap");
+                    if !self.cfg.lock_hinted {
+                        // first time: explain in Lumen (Gestures page has the steps and the button) instead of dropping into system settings cold
+                        self.cfg.lock_hinted = true;
+                        self.open_settings();
+                        self.settings_stack.push(crate::settings::SettingsPage::Gestures);
+                    } else {
+                        platform::ask_lock_access();
+                        self.toast(ctx, "Turn on Lumen in Accessibility to lock with a double tap");
+                    }
                 }
             }
             Action::Settings => self.open_settings(),
@@ -946,7 +956,7 @@ impl Lumen {
 
     /// Apps by how often they were launched, then name. Used for suggestions.
     pub fn suggested(&self, n: usize) -> Vec<&App> {
-        let mut v: Vec<&App> = self.apps.iter().filter(|a| self.cfg.launches.get(&a.pkg).copied().unwrap_or(0) > 0 && !self.cfg.hidden.contains(&a.pkg)).collect();
+        let mut v: Vec<&App> = self.apps.iter().filter(|a| self.cfg.launches.get(&a.pkg).copied().unwrap_or(0) > 0 && !self.cfg.drawer_hidden(&a.pkg)).collect();
         v.sort_by_key(|a| std::cmp::Reverse(self.cfg.launches.get(&a.pkg).copied().unwrap_or(0)));
         if v.len() < n {
             for p in ["com.android.chrome", "com.google.android.apps.photos", "com.google.android.apps.maps", "com.google.android.youtube", "com.spotify.music", "com.whatsapp", "com.google.android.gm"] {

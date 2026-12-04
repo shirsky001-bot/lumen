@@ -149,7 +149,7 @@ fn mono_date(p: &Painter, r: Rect, _cfg: &Config, pal: &Palette, live: &Live) {
     let k = (r.height() / 300.0).clamp(0.55, 1.3);
     let white = pal.home_text;
     // giant number, translucent, right aligned and vertically centred behind the text
-    p.text(pos2(r.right() - 2.0, r.center().y), Align2::RIGHT_CENTER, c.day.to_string(), fonts::condensed(r.height() * 1.05), white.gamma_multiply(0.12));
+    p.text(pos2(r.right() - 2.0, r.center().y), Align2::RIGHT_CENTER, c.day.to_string(), fonts::condensed((r.height() * 1.05).min(340.0)), white.gamma_multiply(0.12));
     let x = r.left() + 14.0;
     let size = 58.0 * k;
     let step = size * 0.92;

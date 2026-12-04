@@ -2,13 +2,13 @@
 
 A fast, customizable Android launcher written in Rust.
 
-- **Presets:** Nothing, Pixel, iOS. One tap restyles icons, clock, dock, drawer and colors; then change anything.
+- **Presets:** Minimal Mono (fork default), Nothing, Pixel, iOS. One tap restyles icons, clock, dock, drawer and colors; then change anything.
 - **Fast:** Rust + OpenGL (egui). App icons load on worker threads and live as GPU textures.
-- **Updates:** Settings → Updates looks at the newest GitHub release, downloads the APK and hands it to Android's installer (same approach as [Hearth](https://github.com/veelvoer/hearth)).
+- **Offline:** this fork has no INTERNET permission, no update checker and no network code. Install new APKs by hand.
 
 ## Install
 
-Download `Lumen-<version>.apk` from [Releases](https://github.com/veelvoer/lumen/releases), install it, then Settings → Phone → *Make Lumen the home app*.
+Build the APK (below) or download one from a release, install it, then Settings → Phone → *Make Lumen the home app*.
 Android 8.0+, arm64.
 
 ## Build

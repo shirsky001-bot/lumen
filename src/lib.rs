@@ -23,8 +23,8 @@ mod theme;
 mod widgets;
 
 pub use app::Lumen;
-pub use app::Dialog;
-pub use config::{Config, Item, Mode, Placed, Preset};
+pub use app::{Dialog, Screen};
+pub use config::{AnimStyle, Config, Item, Mode, Placed, Preset};
 pub use platform::files_dir;
 pub use settings::SettingsPage;
 

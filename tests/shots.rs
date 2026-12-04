@@ -560,3 +560,12 @@ fn long_press_on_mono_date_opens_home_menu() {
     let t = lumen(&mut h).menu.as_ref().map(|m| format!("{:?}", m.target));
     assert!(t.as_deref().is_some_and(|t| t.contains("Home")), "home menu expected, got {t:?}");
 }
+
+#[test]
+fn mono_widgets_in_picker() {
+    let mut h = make(Preset::Mono, |_| {});
+    lumen(&mut h).widget_picker = true;
+    lumen(&mut h).picker_tab = 0;
+    settle(&mut h);
+    shot(&mut h, "mono-widget-picker");
+}

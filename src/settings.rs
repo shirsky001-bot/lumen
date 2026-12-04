@@ -288,7 +288,7 @@ pub fn show(l: &mut Lumen, root: &mut Ui) {
         let id = egui::Id::new(("lumen-settings", pk));
         egui::Area::new(id).order(egui::Order::Foreground).fixed_pos(origin).constrain(false).show(&ctx, |ui| {
             ui.set_clip_rect(screen);
-            ui.set_opacity(a);
+            ui.set_opacity(a.clamp(0.0, 1.0));
             ui.painter().rect_filled(rect, 0, c.pal.sheet);
             ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
                 ui.add_space(top + 4.0);
@@ -309,7 +309,8 @@ pub fn show(l: &mut Lumen, root: &mut Ui) {
                 let body = ui.available_rect_before_wrap();
                 crate::scroll::show(ui, &mut sc, ("settings-scroll", pk), body, tc > 0.98, |ui| {
                     Frame::NONE.inner_margin(egui::Margin::symmetric(18, 0)).show(ui, |ui| {
-                        c.keep_preset = matches!(page, None | Some(SettingsPage::Performance | SettingsPage::Behavior | SettingsPage::Gestures | SettingsPage::Backup | SettingsPage::About));
+                        // Motion is only movement: picking Bouncy (or a launch animation) must not turn Pixel into Custom and change its look
+                        c.keep_preset = matches!(page, None | Some(SettingsPage::Performance | SettingsPage::Behavior | SettingsPage::Gestures | SettingsPage::Motion | SettingsPage::Backup | SettingsPage::About));
                         let was_changed = c.changed;
                         match page {
                             None => main_page(ui, l, &mut c),
@@ -767,6 +768,14 @@ fn motion_page(ui: &mut Ui, l: &mut Lumen, c: &mut Ctl) {
     chips(ui, c, &mut l.cfg.page_effect, &[(PageEffect::Slide, "Slide"), (PageEffect::Parallax, "Parallax"), (PageEffect::Zoom, "Zoom"), (PageEffect::Fade, "Fade"), (PageEffect::Stack, "Stack")]);
     section(ui, c, "Opening an app");
     chips(ui, c, &mut l.cfg.launch_anim, &[(LaunchAnim::Zoom, "Zoom from the icon"), (LaunchAnim::Reveal, "Reveal"), (LaunchAnim::None, "None")]);
+    note(ui, c, match l.cfg.launch_anim {
+        LaunchAnim::Zoom => "Zoom: the app grows out of the icon you tapped (home, dock and drawer).",
+        LaunchAnim::Reveal => "Reveal: the app appears full size, uncovered from the icon outward.",
+        LaunchAnim::None => "None: the phone's own opening animation. Minimal Mono starts with this; pick Zoom or Reveal to change it.",
+    });
+    if l.cfg.launch_anim != LaunchAnim::None {
+        note(ui, c, "Some phone skins (Funtouch too) may swap in their own opening animation for every launcher; then Zoom and Reveal can look alike.");
+    }
     section(ui, c, "Blur and touch");
     let has_blur = true;
     let shown = format!("{}%", (l.cfg.blur * 100.0) as i32);

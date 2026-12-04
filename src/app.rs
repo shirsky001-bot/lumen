@@ -182,6 +182,8 @@ pub struct Lumen {
     win: (u32, u32),
     pub edit_t: Spring,
     last_launch: f64,
+    /// where in the drawer the tapped app sat, so Zoom / Reveal start from it there too
+    pub launch_rect: Option<Rect>,
     pub system_dark: bool,
     pub wallpaper_dark_text: bool,
     pub apps: std::rc::Rc<Vec<App>>,
@@ -311,6 +313,7 @@ impl Lumen {
             win: (0, 0),
             edit_t: Spring::at(0.0),
             last_launch: -10.0,
+            launch_rect: None,
             system_dark,
             wallpaper_dark_text: false,
             icons: Some(Icons::new(ctx, icons::Style { shape: cfg.shape, radius: cfg.icon_radius, mono: cfg.themed_icons, px: icons::px_for(cfg.icon_size.max(cfg.dock_icon_size), ctx.pixels_per_point()), pack: icons::pack_id(&cfg.icon_pack), outline: cfg.preset == Preset::Mono }, dir.clone(), !platform::device_info().low_ram)),
@@ -1004,6 +1007,8 @@ impl Lumen {
         }
         if self.screen_t.x < 0.999 || self.screen == Screen::Home {
             self.home(root, &ctx);
+        } else {
+            self.aw.borrow().hide_all();
         }
         if self.screen == Screen::Settings || self.screen_t.x > 0.002 {
             let _s = crate::perf::span(crate::perf::Sec::Settings);

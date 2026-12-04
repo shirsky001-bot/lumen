@@ -127,7 +127,7 @@ impl Lumen {
         let pivot = pos2(a.center().x.clamp(x, x + width), if below { y } else { y + height });
         ctx.set_transform_layer(egui::LayerId::new(Order::Tooltip, Id::new("menu")), egui::emath::TSTransform::new(pivot.to_vec2() * (1.0 - sc), sc));
         Area::new(Id::new("menu")).order(Order::Tooltip).fixed_pos(pos2(x, y)).show(ctx, |ui| {
-            ui.set_opacity(mt.min(1.0));
+            ui.set_opacity(mt.clamp(0.0, 1.0));
             Frame::NONE
                 .fill(pal.menu_bg)
                 .corner_radius(cr(radius))

@@ -376,7 +376,7 @@ impl Lumen {
                                 if let Some(n) = self.badges.get(&app.pkg) {
                                     widgets::badge(&p, Rect::from_center_size(pos2(rr.right() - 30.0, rr.center().y), vec2(14.0, 14.0)), *n, &cfg, &pal);
                                 }
-                                self.drawer_touch(ctx, &resp, &app.pkg, ic, &mut launch, &mut grab, click_ok, idle, time);
+                                self.drawer_touch(ctx, &resp, &app.pkg, if text_only { rr } else { ic }, &mut launch, &mut grab, click_ok, idle, time);
                             }
                         }
                     }
@@ -465,7 +465,8 @@ impl Lumen {
             self.close_drawer(ctx);
         }
         if let Some(pkg) = launch {
-            self.launch(ctx, &pkg);
+            let from = self.launch_rect.take();
+            self.launch_at(ctx, &pkg, from);
         }
         if let Some(q) = web {
             let q2 = q.clone();
@@ -485,6 +486,7 @@ impl Lumen {
     fn drawer_touch(&mut self, ctx: &Context, resp: &egui::Response, pkg: &str, ir: Rect, launch: &mut Option<String>, grab: &mut Option<(String, Rect, egui::Pos2)>, click_ok: bool, idle: bool, time: f64) {
         if resp.clicked() && click_ok {
             *launch = Some(pkg.to_string());
+            self.launch_rect = Some(ir);
         }
         if resp.is_pointer_button_down_on() && idle {
             let (t0, origin, latest) = ctx.input(|i| (i.pointer.press_start_time(), i.pointer.press_origin(), i.pointer.latest_pos()));

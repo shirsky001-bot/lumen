@@ -40,6 +40,8 @@ pub enum Search {
 pub enum DrawerStyle {
     Grid,
     List,
+    /// names only, no icons (Minimal Mono)
+    Text,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
@@ -360,6 +362,10 @@ pub struct Config {
     pub pages: Vec<Page>,
     pub dock_items: Vec<Item>,
     pub hidden: Vec<String>,
+    /// show vivo / BBK / iQOO system apps in the drawer (off: they are hidden; the dock and launching still work)
+    pub show_vivo: bool,
+    /// the "turn on Accessibility to lock" explanation was shown once
+    pub lock_hinted: bool,
     /// every app seen so far, to notice new ones
     pub known: Vec<String>,
     pub names: HashMap<String, String>,
@@ -442,6 +448,8 @@ impl Default for Config {
             pages: vec![Page::default()],
             dock_items: vec![],
             hidden: vec![],
+            show_vivo: false,
+            lock_hinted: false,
             known: vec![],
             names: HashMap::new(),
             launches: HashMap::new(),
@@ -452,7 +460,19 @@ impl Default for Config {
     }
 }
 
+/// vivo / BBK / iQOO system packages (Funtouch OS bloat). Prefix match on the package name.
+pub fn is_vivo(pkg: &str) -> bool {
+    let p = pkg.to_ascii_lowercase();
+    ["com.vivo", "com.bbk.", "com.iqoo.", "com.android.bbk"].iter().any(|x| p.starts_with(x))
+}
+
 impl Config {
+    /// left out of the drawer's lists: hidden by the user, or a vivo app while "Tampilkan app Vivo" is off.
+    /// Only a display filter: the dock, home screen, launching and search-by-name are untouched.
+    pub fn drawer_hidden(&self, pkg: &str) -> bool {
+        self.hidden.iter().any(|p| p == pkg) || (!self.show_vivo && is_vivo(pkg))
+    }
+
     /// Changes the look and the signature widgets. The user's apps stay, they are only repacked.
     pub fn apply_preset(&mut self, p: Preset) {
         self.preset = p;
@@ -577,7 +597,7 @@ impl Config {
                 self.dock_labels = false;
                 self.themed_icons = true; // single-color glyphs; icons.rs turns them into thin outlines for this preset
                 self.search = Search::Off;
-                self.drawer = DrawerStyle::List; // TODO(phase 2): text-only list; until then the list still shows icons + names
+                self.drawer = DrawerStyle::Text;
                 self.drawer_cols = 4;
                 self.suggestions = false;
                 self.app_library = false;
@@ -666,6 +686,12 @@ impl Config {
             if c.preset == Preset::Pixel {
                 c.rows = 5;
                 c.dock_slots = 5;
+            }
+        }
+        if c.migrated < 5 {
+            c.migrated = 5;
+            if c.preset == Preset::Mono {
+                c.drawer = DrawerStyle::Text;
             }
         }
         if c.migrated < 2 {
@@ -886,5 +912,31 @@ impl Config {
             Mode::Light => false,
             Mode::Auto => system_dark,
         }
+    }
+}
+
+#[cfg(test)]
+mod vivo_tests {
+    use super::*;
+
+    #[test]
+    fn vivo_packages_hidden_until_toggled() {
+        let mut c = Config::default();
+        for p in ["com.vivo.browser", "com.bbk.theme", "com.iqoo.secure", "com.vivoglobal.appstore", "com.android.bbkclock"] {
+            assert!(c.drawer_hidden(p), "{p}");
+        }
+        for p in ["com.android.camera", "com.android.contacts", "com.android.settings", "org.mozilla.firefox"] {
+            assert!(!c.drawer_hidden(p), "{p}");
+        }
+        c.show_vivo = true;
+        assert!(!c.drawer_hidden("com.vivo.browser"));
+    }
+
+    #[test]
+    fn mono_defaults_to_text_drawer() {
+        let mut c = Config::default();
+        c.apply_preset(Preset::Mono);
+        assert_eq!(c.drawer, DrawerStyle::Text);
+        assert!(!c.show_vivo);
     }
 }

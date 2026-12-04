@@ -614,7 +614,7 @@ fn dock_page(ui: &mut Ui, l: &mut Lumen, c: &mut Ctl) {
 
 fn drawer_page(ui: &mut Ui, l: &mut Lumen, c: &mut Ctl) {
     section(ui, c, "Layout");
-    chips(ui, c, &mut l.cfg.drawer, &[(DrawerStyle::Grid, "Grid"), (DrawerStyle::List, "List")]);
+    chips(ui, c, &mut l.cfg.drawer, &[(DrawerStyle::Grid, "Grid"), (DrawerStyle::List, "List"), (DrawerStyle::Text, "Text only")]);
     if l.cfg.drawer == DrawerStyle::Grid {
         usize_row(ui, c, "Columns", &mut l.cfg.drawer_cols, 3..=6);
     }
@@ -628,6 +628,7 @@ fn drawer_page(ui: &mut Ui, l: &mut Lumen, c: &mut Ctl) {
     let shown = format!("{}%", (l.cfg.drawer_opacity * 100.0) as i32);
     slider_row(ui, c, "Opacity", &mut l.cfg.drawer_opacity, 0.5..=1.0, shown);
     section(ui, c, "Hidden apps");
+    switch_row(ui, c, "Tampilkan app Vivo", "Show vivo, BBK and iQOO system apps in the drawer. Off keeps them out of the list; the dock and launching still work.", &mut l.cfg.show_vivo);
     if l.cfg.hidden.is_empty() {
         note(ui, c, "No hidden apps. Long-press an app in the drawer and choose Hide.");
     } else {
@@ -665,6 +666,7 @@ fn gestures_page(ui: &mut Ui, l: &mut Lumen, c: &mut Ctl) {
             note(ui, c, "Locking is ready.");
         } else {
             note(ui, c, "Locking needs Lumen turned on in Accessibility. Lumen does not read your screen; it can only press the lock button.");
+            note(ui, c, "Langkah: tekan tombol di bawah, buka Aplikasi terunduh / Layanan terpasang, pilih Lumen, lalu aktifkan. Kembali ke Lumen, ketuk 2x layar kosong untuk mengunci.");
             if button(ui, c, ph::LOCK_SIMPLE, "Open Accessibility settings", false) {
                 platform::ask_lock_access();
             }

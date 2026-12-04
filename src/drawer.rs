@@ -20,7 +20,7 @@ pub fn results(l: &Lumen, q: &str) -> Vec<Row> {
     let mut starts: Vec<&App> = vec![];
     let mut contains: Vec<&App> = vec![];
     for a in l.apps.iter() {
-        if l.cfg.hidden.contains(&a.pkg) && q.is_empty() {
+        if l.cfg.drawer_hidden(&a.pkg) && q.is_empty() {
             continue;
         }
         let name = l.cfg.label(a).to_lowercase();
@@ -179,7 +179,7 @@ impl Lumen {
             ui.scope_builder(UiBuilder::new().max_rect(field).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| {
                 ui.set_clip_rect(field);
                 let te = egui::TextEdit::singleline(&mut self.query)
-                    .hint_text(egui::RichText::new(if pixel { "Search apps, web and more" } else { "Search" }).color(pal.dim))
+                    .hint_text(egui::RichText::new(if pixel { "Search apps, web and more" } else if cfg.preset == Preset::Mono { "Cari app" } else { "Search" }).color(pal.dim))
                     .desired_width(f32::INFINITY)
                     .margin(vec2(0.0, 0.0))
                     .min_size(vec2(field.width(), field.height()))
@@ -233,9 +233,12 @@ impl Lumen {
                 }
             }
 
+            let text_only = cfg.drawer == DrawerStyle::Text;
+            let rh_list = if text_only { 52.0 } else { 62.0 };
+            let press = if text_only { Color32::from_white_alpha(24) } else { pal.card };
             let body = Rect::from_min_max(pos2(left, list_top), pos2(right, list_bottom));
             let rows_data = if searching { Some(results(self, &self.query.clone())) } else { None };
-            let mut visible: Vec<usize> = if searching { vec![] } else { (0..self.apps.len()).filter(|&i| !cfg.hidden.contains(&self.apps[i].pkg)).collect() };
+            let mut visible: Vec<usize> = if searching { vec![] } else { (0..self.apps.len()).filter(|&i| !cfg.drawer_hidden(&self.apps[i].pkg)).collect() };
             if cfg.drawer_sort == crate::config::Sort::MostUsed {
                 visible.sort_by_key(|&i| std::cmp::Reverse(cfg.launches.get(&self.apps[i].pkg).copied().unwrap_or(0)));
             }
@@ -246,7 +249,7 @@ impl Lumen {
             } else {
                 match cfg.drawer {
                     DrawerStyle::Grid => visible.len().div_ceil(cfg.drawer_cols.max(3)) as f32 * (cfg.eff() + 40.0 * cfg.font_scale + 10.0) + 24.0,
-                    DrawerStyle::List => visible.len() as f32 * 62.0 + 24.0,
+                    DrawerStyle::List | DrawerStyle::Text => visible.len() as f32 * rh_list + 24.0,
                 }
             };
             let max_off = (content_h - body.height()).max(0.0);
@@ -281,15 +284,18 @@ impl Lumen {
                             let resp = ui.interact(rr, id, Sense::click());
                             let p = ui.painter_at(rr);
                             if resp.is_pointer_button_down_on() {
-                                p.rect_filled(rr, cr(16.0), pal.card);
+                                p.rect_filled(rr, cr(16.0), press);
                             }
                             match row {
                                 Row::App(pkg) => {
                                     if let Some(&ai) = self.by_pkg.get(pkg) {
                                         let app = self.apps[ai].clone();
                                         let ic = Rect::from_center_size(pos2(rr.left() + 36.0, rr.center().y), vec2(44.0, 44.0));
-                                        widgets::app_icon(&p, ic, &app, self.icons.as_mut().unwrap(), &cfg, &pal, 1.0, 0.0, 1.0);
-                                        p.text(pos2(ic.right() + 16.0, rr.center().y), Align2::LEFT_CENTER, cfg.label(&app), fonts::body(&cfg, 17.0 * cfg.font_scale, false), pal.text);
+                                        if !text_only {
+                                            widgets::app_icon(&p, ic, &app, self.icons.as_mut().unwrap(), &cfg, &pal, 1.0, 0.0, 1.0);
+                                        }
+                                        let (tx, tf) = if text_only { (rr.left() + 8.0, fonts::body(&cfg, 20.0 * cfg.font_scale, false)) } else { (ic.right() + 16.0, fonts::body(&cfg, 17.0 * cfg.font_scale, false)) };
+                                        p.text(pos2(tx, rr.center().y), Align2::LEFT_CENTER, cfg.label(&app), tf, pal.text);
                                         if resp.clicked() && click_ok {
                                             launch = Some(pkg.clone());
                                         }
@@ -346,8 +352,8 @@ impl Lumen {
                             }
                             labels.flush(&p, &cfg);
                         }
-                        DrawerStyle::List => {
-                            let rh = 62.0;
+                        DrawerStyle::List | DrawerStyle::Text => {
+                            let rh = rh_list;
                             ui.set_height(visible.len() as f32 * rh + 24.0);
                             let first = ((viewport.top() / rh).floor() as usize).saturating_sub(1);
                             let last = (((viewport.bottom() / rh).ceil() as usize) + 1).min(visible.len());
@@ -358,11 +364,14 @@ impl Lumen {
                                 let resp = ui.interact(rr, Id::new(("l", &app.pkg)), Sense::click());
                                 let p = ui.painter_at(rr);
                                 if resp.is_pointer_button_down_on() {
-                                    p.rect_filled(rr, cr(14.0), pal.card);
+                                    p.rect_filled(rr, cr(14.0), press);
                                 }
                                 let ic = Rect::from_center_size(pos2(rr.left() + 30.0, rr.center().y), vec2(44.0, 44.0));
-                                widgets::app_icon(&p, ic, &app, self.icons.as_mut().unwrap(), &cfg, &pal, 1.0, 0.0, 1.0);
-                                p.text(pos2(ic.right() + 16.0, rr.center().y), Align2::LEFT_CENTER, cfg.label(&app), fonts::body(&cfg, 17.0 * cfg.font_scale, false), pal.text);
+                                if !text_only {
+                                    widgets::app_icon(&p, ic, &app, self.icons.as_mut().unwrap(), &cfg, &pal, 1.0, 0.0, 1.0);
+                                }
+                                let (tx, tf) = if text_only { (rr.left() + 8.0, fonts::body(&cfg, 20.0 * cfg.font_scale, false)) } else { (ic.right() + 16.0, fonts::body(&cfg, 17.0 * cfg.font_scale, false)) };
+                                p.text(pos2(tx, rr.center().y), Align2::LEFT_CENTER, cfg.label(&app), tf, pal.text);
                                 if let Some(n) = self.badges.get(&app.pkg) {
                                     widgets::badge(&p, Rect::from_center_size(pos2(rr.right() - 30.0, rr.center().y), vec2(14.0, 14.0)), *n, &cfg, &pal);
                                 }
@@ -427,7 +436,7 @@ impl Lumen {
                     });
                     if let Some(at) = at {
                         let off = match cfg.drawer {
-                            DrawerStyle::List => at as f32 * 62.0,
+                            DrawerStyle::List | DrawerStyle::Text => at as f32 * rh_list,
                             DrawerStyle::Grid => (at / cfg.drawer_cols.max(3)) as f32 * (cfg.eff() + 40.0 * cfg.font_scale + 10.0),
                         };
                         self.drawer_scroll_to = Some(off);

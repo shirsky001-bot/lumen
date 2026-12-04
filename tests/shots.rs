@@ -192,7 +192,7 @@ fn folders_menu_picker_search() {
 #[test]
 fn settings_subpages() {
     use lumen::SettingsPage as P;
-    for (page, name) in [(P::Motion, "motion"), (P::Layout, "layout"), (P::Behavior, "behavior"), (P::Drawer, "drawer")] {
+    for (page, name) in [(P::Look, "look"), (P::Motion, "motion"), (P::Layout, "layout"), (P::Behavior, "behavior"), (P::Drawer, "drawer")] {
         let mut h = make(Preset::Ios, |_| {});
         lumen(&mut h).open_settings();
         lumen(&mut h).settings_stack.push(page);

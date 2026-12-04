@@ -1097,7 +1097,7 @@ impl Lumen {
         let lost = down && pos.is_none();
         let cancelled = lost && !matches!(self.touch, Touch::Idle | Touch::Spent);
         let down = down && !lost;
-        let slop = 10.0;
+        let slop = 6.0; // points; the drawer pull used to sit still for the first 10 (about 26 px) of the swipe
         let long_press = 0.40;
         let w = geo.screen.width();
         let h = geo.screen.height();

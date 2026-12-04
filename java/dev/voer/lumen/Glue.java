@@ -75,6 +75,7 @@ public final class Glue {
 
     /** Frosted wallpaper behind the launcher (Android 12+), in pixels. 0 turns it off. */
     public static void setBlur(final Activity a, final int px) {
+        if (Build.VERSION.SDK_INT < 31) return; // window blur does not exist before Android 12: no UI-thread post (and no exception) per drag step
         a.runOnUiThread(new Runnable() {
             @Override public void run() {
                 try { a.getWindow().setBackgroundBlurRadius(px); } catch (Throwable ignored) {}

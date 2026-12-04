@@ -73,7 +73,7 @@ public final class LockGuard extends Service {
         super.onDestroy();
     }
 
-    private static void apply(Context c, boolean on) {
+    static void apply(Context c, boolean on) {
         Intent i = new Intent(c, LockGuard.class);
         try {
             if (on) c.startForegroundService(i); else c.stopService(i);

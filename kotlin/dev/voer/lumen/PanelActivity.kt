@@ -32,6 +32,19 @@ class PanelActivity : Activity() {
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
+        try {
+            build()
+            Panel.started = true
+        } catch (t: Throwable) {
+            // never leave a half-built panel: say what happened and show the phone's own shade instead
+            Panel.started = true
+            Glue.fail(this, "panel: PanelActivity.onCreate crashed", t)
+            Panel.expandSystem(this)
+            finish()
+        }
+    }
+
+    private fun build() {
         window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
         @Suppress("DEPRECATION")
         window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
@@ -163,6 +176,10 @@ class PanelActivity : Activity() {
     } catch (t: Throwable) { pkg }
 
     private fun rebuild() {
+        try { rebuildList() } catch (t: Throwable) { Glue.fail(this, "panel: list failed", t) }
+    }
+
+    private fun rebuildList() {
         if (!::list.isInitialized) return
         list.removeAllViews()
         val c = this

@@ -342,17 +342,56 @@ public final class Glue {
         return was;
     }
 
-    /** Swipe down on home: Lumen's notification panel, plain Android views (PanelActivity.kt), no egui. */
+    /** Appends what went wrong to last-crash.txt (shown in the diagnostics) and the log. */
+    static void fail(android.content.Context c, String what, Throwable t) {
+        try {
+            android.util.Log.w("lumen-panel", what, t);
+            java.io.StringWriter sw = new java.io.StringWriter();
+            if (t != null) t.printStackTrace(new java.io.PrintWriter(sw));
+            String text = what + (t != null ? ": " + t + "\n" + sw.toString().substring(0, Math.min(sw.toString().length(), 900)) : "");
+            java.io.FileWriter w = new java.io.FileWriter(new java.io.File(c.getFilesDir(), "last-crash.txt"));
+            w.write(text);
+            w.close();
+        } catch (Throwable ignored) {}
+    }
+
+    public static void toast(final Activity a, final String text) {
+        a.runOnUiThread(new Runnable() {
+            @Override public void run() {
+                try { android.widget.Toast.makeText(a, text, android.widget.Toast.LENGTH_LONG).show(); } catch (Throwable ignored) {}
+            }
+        });
+    }
+
+    /**
+     * Swipe down on home: Lumen's notification panel, plain Android views (PanelActivity.kt), no egui.
+     * Anything that goes wrong (class missing, start refused, the activity never coming up within 1.5 s, a crash in
+     * its onCreate) is written to last-crash.txt and the phone's own notification shade opens instead.
+     */
     public static void openPanel(final Activity a) {
         a.runOnUiThread(new Runnable() {
             @Override public void run() {
                 try {
-                    android.content.Intent i = new android.content.Intent().setClassName(a, "dev.voer.lumen.PanelActivity")
+                    android.content.Intent i = new android.content.Intent().setClassName(a.getPackageName(), "dev.voer.lumen.PanelActivity")
                             .addFlags(android.content.Intent.FLAG_ACTIVITY_NO_ANIMATION);
+                    if (a.getPackageManager().resolveActivity(i, 0) == null) {
+                        fail(a, "panel: PanelActivity is not in the manifest", null);
+                        Panel.expandSystem(a);
+                        return;
+                    }
+                    Panel.started = false;
                     a.startActivity(i);
                     a.overridePendingTransition(0, 0);
+                    new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(new Runnable() {
+                        @Override public void run() {
+                            if (!Panel.started) {
+                                fail(a, "panel: PanelActivity did not come up within 1.5 s; opened the system shade", null);
+                                Panel.expandSystem(a);
+                            }
+                        }
+                    }, 1500);
                 } catch (Throwable t) {
-                    android.util.Log.w("lumen-panel", "panel: " + t);
+                    fail(a, "panel: start failed", t);
                     Panel.expandSystem(a);
                 }
             }

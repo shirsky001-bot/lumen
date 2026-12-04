@@ -16,6 +16,8 @@ import android.service.notification.StatusBarNotification;
  */
 public final class Panel {
     private static boolean torchOn = false;
+    /** set by PanelActivity.onCreate; Glue.openPanel checks it 1.5 s after starting it */
+    static volatile boolean started = false;
 
     private static String clean(CharSequence s) {
         if (s == null) return "";

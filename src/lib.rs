@@ -12,8 +12,10 @@ mod fonts;
 mod glass;
 mod home;
 mod icons;
+pub mod lockscreen;
 mod menu;
 mod notes;
+mod panel;
 mod perf;
 mod phosphor;
 mod scroll;
@@ -24,8 +26,8 @@ mod widgets;
 
 pub use app::Lumen;
 pub use app::{Dialog, Screen};
-pub use config::{AnimStyle, Config, Item, Mode, Placed, Preset};
-pub use platform::files_dir;
+pub use config::{Action, AnimStyle, Config, Item, Mode, Placed, Preset};
+pub use platform::{files_dir, Notif};
 pub use settings::SettingsPage;
 
 #[cfg(target_os = "android")]

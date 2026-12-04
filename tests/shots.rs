@@ -569,3 +569,101 @@ fn mono_widgets_in_picker() {
     settle(&mut h);
     shot(&mut h, "mono-widget-picker");
 }
+
+/// After a long press on empty space opens the menu, tapping an item must run it (2.2 regression: nothing happened).
+#[test]
+fn long_press_menu_item_click() {
+    for preset in [Preset::Pixel, Preset::Mono] {
+        let mut h = make(preset, |c| c.long_press_empty = lumen::Action::Menu);
+        let p = Pos2::new(200.0, 500.0);
+        touch_down(&h, p);
+        for _ in 0..14 {
+            h.step();
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        touch_up(&h, p);
+        settle(&mut h);
+        assert!(lumen(&mut h).menu.is_some(), "{preset:?}: menu should be open");
+        // third row of the home menu is "Lumen settings": 14 below the anchor, 6 margin, 50 per row
+        let item = Pos2::new(200.0, 505.0 + 14.0 + 6.0 + 25.0 + 100.0);
+        if preset == Preset::Mono {
+            // a quick tap on a busy phone: press, release and pointer-gone all land in one frame
+            touch_down(&h, item);
+            touch_up(&h, item);
+            h.event(Event::PointerGone);
+        } else {
+            touch_down(&h, item);
+            h.step();
+            h.step();
+            touch_up(&h, item);
+        }
+        settle(&mut h);
+        assert!(lumen(&mut h).menu.is_none(), "{preset:?}: menu should close");
+        assert!(lumen(&mut h).screen == lumen::Screen::Settings, "{preset:?}: settings should open");
+    }
+}
+
+fn notif(key: &str, title: &str) -> lumen::Notif {
+    lumen::Notif { key: key.into(), pkg: "com.whatsapp".into(), title: title.into(), text: "Pesan baru".into(), when: 0, clearable: true }
+}
+
+/// Swipe down on home opens Lumen's panel; a tap opens (and closes) a notification; a sideways swipe dismisses one.
+#[test]
+fn swipe_down_panel() {
+    let mut h = make(Preset::Mono, |c| c.swipe_down = lumen::Action::Panel);
+    settle(&mut h);
+    {
+        let l = lumen(&mut h);
+        l.notif_access = true;
+        l.notifs = vec![notif("a", "Andi"), notif("b", "Budi"), notif("c", "Citra")];
+    }
+    let p = Pos2::new(200.0, 300.0);
+    touch_down(&h, p);
+    h.step();
+    for i in 1..=8 {
+        touch_move(&h, Pos2::new(200.0, 300.0 + i as f32 * 25.0));
+        h.step();
+    }
+    touch_up(&h, Pos2::new(200.0, 500.0));
+    settle(&mut h);
+    assert!(lumen(&mut h).panel, "swipe down should open the panel");
+    shot(&mut h, "panel-mono");
+    // swipe the second row away
+    let y2 = 162.0 + 74.0 + 37.0;
+    touch_down(&h, Pos2::new(100.0, y2));
+    h.step();
+    for i in 1..=10 {
+        touch_move(&h, Pos2::new(100.0 + i as f32 * 25.0, y2));
+        h.step();
+    }
+    touch_up(&h, Pos2::new(350.0, y2));
+    settle(&mut h);
+    let keys: Vec<String> = lumen(&mut h).notifs.iter().map(|n| n.key.clone()).collect();
+    assert_eq!(keys, vec!["a".to_string(), "c".to_string()], "swiped row should be dismissed");
+    // tap the first row: it opens and the panel closes
+    let y1 = 162.0 + 37.0;
+    touch_down(&h, Pos2::new(150.0, y1));
+    h.step();
+    touch_up(&h, Pos2::new(150.0, y1));
+    settle(&mut h);
+    assert!(!lumen(&mut h).panel, "tapping a notification closes the panel");
+    assert!(!lumen(&mut h).notifs.iter().any(|n| n.key == "a"));
+}
+
+#[test]
+fn lock_screen_shot() {
+    let mut h = make(Preset::Mono, |c| {
+        c.lumen_lock = true;
+        c.seeded = true;
+    });
+    settle(&mut h);
+    {
+        let l = lumen(&mut h);
+        l.notif_access = true;
+        l.notifs = vec![notif("a", "Andi"), notif("b", "Budi")];
+        l.lock = Some(Default::default());
+    }
+    settle(&mut h);
+    shot(&mut h, "lock-mono");
+    assert!(lumen(&mut h).lock.is_some());
+}

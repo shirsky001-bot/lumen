@@ -33,7 +33,20 @@ pub struct Snapshot {
     pub wallpaper_colors: Vec<[u8; 3]>,
     pub home_pressed: bool,
     pub settings_requested: bool,
+    /// notifications for Lumen's panel (re-read only when the listener says they changed)
+    pub notifs: Vec<platform::Notif>,
+    pub notif_ver: i32,
+    /// the screen went off and Lumen was brought up as the lock screen
+    pub lock_requested: bool,
+    /// the system unlocked after our dismiss request
+    pub lock_unlocked: bool,
+    /// the keyguard is up (only polled while Lumen's lock screen shows)
+    pub keyguard: bool,
+    pub notif_access: bool,
 }
+
+/// Set while Lumen's lock screen is showing: then the worker also asks whether the keyguard is still up.
+pub static LOCK_ACTIVE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 enum Cmd {
     Run(Box<dyn FnOnce() + Send>),
@@ -61,11 +74,24 @@ fn poll(s: &mut Snapshot, slow: bool) {
     if platform::take_settings_requested() {
         s.settings_requested = true;
     }
+    let v = platform::notif_version();
+    if v != s.notif_ver {
+        s.notif_ver = v;
+        s.notifs = platform::notifications();
+    }
+    if platform::lock_take_requested() {
+        s.lock_requested = true;
+    }
+    if platform::lock_take_unlocked() {
+        s.lock_unlocked = true;
+    }
+    s.keyguard = LOCK_ACTIVE.load(std::sync::atomic::Ordering::Relaxed) && platform::keyguard_locked();
     if slow {
         s.tz_offset_ms = platform::tz_offset_ms();
         s.h24 = platform::is_24h();
         s.battery = Some(platform::battery());
         s.badges = platform::badges();
+        s.notif_access = platform::badge_access();
         s.dark = platform::is_dark();
         s.dark_text = platform::wallpaper_dark_text();
         s.refresh_hz = platform::refresh_rate();
@@ -121,6 +147,10 @@ impl Bridge {
                     (next.insets.top, next.insets.bottom, next.insets.left, next.insets.right, next.insets.kb) != (cur.insets.top, cur.insets.bottom, cur.insets.left, cur.insets.right, cur.insets.kb)
                         || next.home_pressed
                         || next.settings_requested
+                        || next.lock_requested
+                        || next.lock_unlocked
+                        || next.notif_ver != cur.notif_ver
+                        || next.keyguard != cur.keyguard
                         || next.dark != cur.dark
                         || next.dark_text != cur.dark_text
                 };
@@ -129,6 +159,8 @@ impl Bridge {
                     let mut cur = s2.lock().unwrap();
                     next.home_pressed |= cur.home_pressed;
                     next.settings_requested |= cur.settings_requested;
+                    next.lock_requested |= cur.lock_requested;
+                    next.lock_unlocked |= cur.lock_unlocked;
                     *cur = next;
                 }
                 if changed {
@@ -145,6 +177,14 @@ impl Bridge {
 
     pub fn take_home(&self) -> bool {
         self.snap.lock().map(|mut s| std::mem::take(&mut s.home_pressed)).unwrap_or(false)
+    }
+
+    pub fn take_lock_requested(&self) -> bool {
+        self.snap.lock().map(|mut s| std::mem::take(&mut s.lock_requested)).unwrap_or(false)
+    }
+
+    pub fn take_lock_unlocked(&self) -> bool {
+        self.snap.lock().map(|mut s| std::mem::take(&mut s.lock_unlocked)).unwrap_or(false)
     }
 
     pub fn take_settings(&self) -> bool {

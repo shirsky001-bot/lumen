@@ -184,6 +184,21 @@ pub struct Lumen {
     last_launch: f64,
     /// where in the drawer the tapped app sat, so Zoom / Reveal start from it there too
     pub launch_rect: Option<Rect>,
+    /// where the last press began while a menu is open (a tap on a row runs it even when egui sees no click)
+    pub menu_press: Option<Pos2>,
+    pub menu_up: bool,
+    /// Lumen's notification panel (swipe down)
+    pub panel: bool,
+    pub panel_t: Spring,
+    pub panel_pull: f32,
+    pub panel_drag: HashMap<String, f32>,
+    pub torch_on: bool,
+    pub notifs: Vec<platform::Notif>,
+    pub notif_ver: i32,
+    pub notif_access: bool,
+    /// the Lumen lock screen is showing (over the system keyguard, which stays on)
+    pub lock: Option<crate::lockscreen::LockUi>,
+    pub lock_guard_on: bool,
     pub system_dark: bool,
     pub wallpaper_dark_text: bool,
     pub apps: std::rc::Rc<Vec<App>>,
@@ -314,6 +329,18 @@ impl Lumen {
             edit_t: Spring::at(0.0),
             last_launch: -10.0,
             launch_rect: None,
+            menu_press: None,
+            menu_up: false,
+            panel: false,
+            panel_t: Spring::at(0.0),
+            panel_pull: 0.0,
+            panel_drag: HashMap::new(),
+            torch_on: false,
+            notifs: Vec::new(),
+            notif_ver: -1,
+            notif_access: false,
+            lock: None,
+            lock_guard_on: false,
             system_dark,
             wallpaper_dark_text: false,
             icons: Some(Icons::new(ctx, icons::Style { shape: cfg.shape, radius: cfg.icon_radius, mono: cfg.themed_icons, px: icons::px_for(cfg.icon_size.max(cfg.dock_icon_size), ctx.pixels_per_point()), pack: icons::pack_id(&cfg.icon_pack), outline: cfg.preset == Preset::Mono }, dir.clone(), !platform::device_info().low_ram)),
@@ -557,6 +584,14 @@ impl Lumen {
     fn tick_rest(&mut self, ctx: &Context) {
         // everything the phone tells us arrives from the background worker; nothing here can stall a frame
         let snap: Snapshot = self.bridge.snapshot();
+        if snap.notif_ver != self.notif_ver {
+            self.notif_ver = snap.notif_ver;
+            self.notifs = snap.notifs.clone();
+        }
+        if snap.battery.is_some() {
+            self.notif_access = snap.notif_access;
+        }
+        self.lock_tick(ctx, snap.keyguard);
         if snap.battery.is_some() {
             self.wallpaper_access = snap.wallpaper_access;
             self.wallpaper_live = snap.wallpaper_live;
@@ -698,7 +733,11 @@ impl Lumen {
     }
 
     pub fn back(&mut self, ctx: &Context) {
-        if self.whats_new.is_some() {
+        if self.lock.is_some() {
+            // back does nothing on the lock screen
+        } else if self.panel {
+            self.panel = false;
+        } else if self.whats_new.is_some() {
             self.whats_new = None;
         } else if self.dialog.is_some() {
             self.dialog = None;
@@ -909,6 +948,7 @@ impl Lumen {
             Action::Drawer => self.drawer_open = true,
             Action::Search => self.open_search(),
             Action::Notifications => crate::bridge::bg(platform::expand_notifications),
+            Action::Panel => self.open_panel(),
             Action::QuickSettings => crate::bridge::bg(platform::expand_quick_settings),
             Action::LockScreen => {
                 if !platform::lock_screen() {
@@ -1004,6 +1044,13 @@ impl Lumen {
         busy |= self.depth.step(dt, self.feel.screen);
         if busy {
             ctx.request_repaint();
+        }
+        if self.lock.is_some() {
+            // over the keyguard nothing of the home screen may show: only the lock screen is drawn
+            self.aw.borrow().hide_all();
+            self.lock_ui(&ctx);
+            self.save_if_dirty();
+            return;
         }
         if self.screen_t.x < 0.999 || self.screen == Screen::Home {
             self.home(root, &ctx);

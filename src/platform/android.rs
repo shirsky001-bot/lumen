@@ -789,30 +789,16 @@ pub fn take_settings_requested() -> bool {
 
 /// Starts an app with the system zoom (or reveal) animation coming out of the icon. `rect` is in physical pixels.
 pub fn launch_from(a: &App, rect: [i32; 4], reveal: bool) {
-    with(|env, act| {
-        let main = env.new_string("android.intent.action.MAIN")?;
-        let cat = env.new_string("android.intent.category.LAUNCHER")?;
-        let intent = env.new_object("android/content/Intent", "(Ljava/lang/String;)V", &[JValue::Object(&main)])?;
-        env.call_method(&intent, "addCategory", "(Ljava/lang/String;)Landroid/content/Intent;", &[JValue::Object(&cat)])?;
+    // the Java side builds the ActivityOptions: Zoom = makeScaleUpAnimation, Reveal = makeClipRevealAnimation
+    let ok = with(|env, act| {
+        let cls = glue(env, act, "dev.voer.lumen.Glue")?;
         let (p, c) = (env.new_string(&a.pkg)?, env.new_string(&a.cls)?);
-        let cn = env.new_object("android/content/ComponentName", "(Ljava/lang/String;Ljava/lang/String;)V", &[JValue::Object(&p), JValue::Object(&c)])?;
-        env.call_method(&intent, "setComponent", "(Landroid/content/ComponentName;)Landroid/content/Intent;", &[JValue::Object(&cn)])?;
-        env.call_method(&intent, "addFlags", "(I)Landroid/content/Intent;", &[JValue::Int(0x10000000 | 0x00200000)])?;
-        let win = env.call_method(act, "getWindow", "()Landroid/view/Window;", &[])?.l()?;
-        let view = env.call_method(&win, "getDecorView", "()Landroid/view/View;", &[])?.l()?;
-        let opts = if reveal {
-            env.call_static_method("android/app/ActivityOptions", "makeClipRevealAnimation", "(Landroid/view/View;IIII)Landroid/app/ActivityOptions;", &[JValue::Object(&view), JValue::Int(rect[0]), JValue::Int(rect[1]), JValue::Int(rect[2]), JValue::Int(rect[3])])?.l()?
-        } else {
-            env.call_static_method("android/app/ActivityOptions", "makeScaleUpAnimation", "(Landroid/view/View;IIII)Landroid/app/ActivityOptions;", &[JValue::Object(&view), JValue::Int(rect[0]), JValue::Int(rect[1]), JValue::Int(rect[2]), JValue::Int(rect[3])])?.l()?
-        };
-        let bundle = env.call_method(&opts, "toBundle", "()Landroid/os/Bundle;", &[])?.l()?;
-        env.call_method(act, "startActivity", "(Landroid/content/Intent;Landroid/os/Bundle;)V", &[JValue::Object(&intent), JValue::Object(&bundle)])?;
-        Ok(())
+        env.call_static_method(&cls, "launchAnimated", "(Landroid/app/Activity;Ljava/lang/String;Ljava/lang/String;IIIII)Z", &[JValue::Object(act), JValue::Object(&p), JValue::Object(&c), JValue::Int(rect[0]), JValue::Int(rect[1]), JValue::Int(rect[2]), JValue::Int(rect[3]), JValue::Int(i32::from(reveal))])?.z()
     })
-    .or_else(|| {
+    .unwrap_or(false);
+    if !ok {
         launch(a);
-        Some(())
-    });
+    }
 }
 
 /// Does the wallpaper want dark text on top of it? (Android 8.1+, needs no permission)
@@ -937,6 +923,26 @@ pub fn widget_render(id: i32, w: i32, h: i32) -> Option<RawIcon> {
     })
 }
 
+/// A whole tap (down, then up 60 ms later with the same downTime), posted to the UI thread.
+pub fn widget_tap(id: i32, x: f32, y: f32) {
+    with(|env, act| {
+        let cls = glue(env, act, WIDGETS)?;
+        env.call_static_method(&cls, "tap", "(IFF)V", &[JValue::Int(id), JValue::Float(x), JValue::Float(y)])?;
+        Ok(())
+    });
+}
+
+/// Widgets whose views changed since the last call.
+pub fn widget_take_dirty() -> Vec<i32> {
+    with(|env, act| {
+        let cls = glue(env, act, WIDGETS)?;
+        let s = env.call_static_method(&cls, "takeDirty", "()Ljava/lang/String;", &[])?.l()?;
+        Ok(jstr(env, &s).split(',').filter_map(|x| x.trim().parse().ok()).collect())
+    })
+    .unwrap_or_default()
+}
+
+#[allow(dead_code)]
 pub fn widget_touch(id: i32, action: i32, x: f32, y: f32) {
     with(|env, act| {
         let cls = glue(env, act, WIDGETS)?;

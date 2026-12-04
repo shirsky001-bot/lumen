@@ -44,6 +44,36 @@ public final class Widgets {
     private static final Handler main = new Handler(Looper.getMainLooper());
     private static final Map<Integer, AppWidgetHostView> views = new HashMap<>();
     private static final Map<Integer, int[]> sizes = new HashMap<>();
+    private static final Map<Integer, Bitmap> bitmaps = new HashMap<>();
+    /** widgets whose views changed since Rust last took a picture (set from the UI thread, read from Rust's watcher) */
+    private static final java.util.Set<Integer> dirty = java.util.Collections.synchronizedSet(new java.util.HashSet<Integer>());
+
+    /**
+     * The parent of one hidden widget view. NativeActivity owns the window surface and input queue, so these views are
+     * never drawn on screen and never get real touches; this wrapper only notices when the widget changes (a new
+     * RemoteViews from KWGT, a TextClock tick...) so Rust can take a new picture right then instead of polling.
+     * Both invalidation paths are covered: hardware (onDescendantInvalidated) and software (invalidateChildInParent,
+     * which is what runs here because a window whose surface was taken is not hardware accelerated).
+     */
+    static final class Host extends FrameLayout {
+        final int id;
+        Host(Context c, int id) { super(c); this.id = id; }
+        @Override public void onDescendantInvalidated(View child, View target) { dirty.add(id); super.onDescendantInvalidated(child, target); }
+        @SuppressWarnings("deprecation")
+        @Override public android.view.ViewParent invalidateChildInParent(int[] location, android.graphics.Rect r) { dirty.add(id); return super.invalidateChildInParent(location, r); }
+        @Override public void requestLayout() { if (id != 0) dirty.add(id); super.requestLayout(); }
+        @Override public boolean dispatchTouchEvent(MotionEvent e) { return false; }
+    }
+
+    /** Ids of the widgets that changed since the last call, comma separated. */
+    public static String takeDirty() {
+        StringBuilder sb = new StringBuilder();
+        synchronized (dirty) {
+            for (Integer i : dirty) sb.append(i).append(',');
+            dirty.clear();
+        }
+        return sb.toString();
+    }
     static volatile String result = "";
 
     private static <T> T ui(final Callable<T> c) {
@@ -157,6 +187,8 @@ public final class Widgets {
         ui(new Callable<Void>() {
             @Override public Void call() {
                 sizes.remove(id);
+                bitmaps.remove(id);
+                dirty.remove(id);
                 AppWidgetHostView v = views.remove(id);
                 if (v != null && v.getParent() instanceof ViewGroup) {
                     ViewGroup wrap = (ViewGroup) v.getParent();
@@ -181,9 +213,7 @@ public final class Widgets {
                     // The view only exists so the widget can draw into a bitmap. It must never catch real touches
                     // (it sat over the top-left of the screen and swallowed long presses): the wrapper refuses them,
                     // while touch() below still feeds the view directly.
-                    FrameLayout wrap = new FrameLayout(act) {
-                        @Override public boolean dispatchTouchEvent(MotionEvent e) { return false; }
-                    };
+                    Host wrap = new Host(act, id);
                     wrap.addView(v, new FrameLayout.LayoutParams(w, h));
                     act.addContentView(wrap, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
                     views.put(id, v);
@@ -200,8 +230,16 @@ public final class Widgets {
                 v.forceLayout();
                 v.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY));
                 v.layout(0, 0, w, h);
-                Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+                // one bitmap per widget, reused: at up to 15 pictures a second a new 2 MB bitmap each time adds up
+                Bitmap b = bitmaps.get(id);
+                if (b == null || b.getWidth() != w || b.getHeight() != h) {
+                    b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+                    bitmaps.put(id, b);
+                } else {
+                    b.eraseColor(0);
+                }
                 v.draw(new Canvas(b));
+                dirty.remove(id); // our own measure/layout above must not count as a change
                 return b;
             }
         });
@@ -218,6 +256,30 @@ public final class Widgets {
                 v.dispatchTouchEvent(e);
                 e.recycle();
                 return null;
+            }
+        });
+    }
+
+    /**
+     * A whole tap, on the UI thread: DOWN now, UP 60 ms later with the same downTime (what a real finger sends;
+     * separate obtain(t, t, ...) calls gave the UP its own downTime and some widgets ignored it).
+     */
+    public static void tap(final int id, final float x, final float y) {
+        main.post(new Runnable() {
+            @Override public void run() {
+                final AppWidgetHostView v = views.get(id);
+                if (v == null) return;
+                final long t0 = SystemClock.uptimeMillis();
+                MotionEvent d = MotionEvent.obtain(t0, t0, MotionEvent.ACTION_DOWN, x, y, 0);
+                v.dispatchTouchEvent(d);
+                d.recycle();
+                main.postDelayed(new Runnable() {
+                    @Override public void run() {
+                        MotionEvent u = MotionEvent.obtain(t0, SystemClock.uptimeMillis(), MotionEvent.ACTION_UP, x, y, 0);
+                        v.dispatchTouchEvent(u);
+                        u.recycle();
+                    }
+                }, 60);
             }
         });
     }

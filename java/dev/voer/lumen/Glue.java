@@ -42,6 +42,16 @@ public final class Glue {
 
     /** 0 = lift (long press), 1 = drop, 2 = tick */
     public static void haptic(final Activity a, final int kind) {
+        // A short one-shot on the Vibrator first: Funtouch's "touch vibration" switch silences performHapticFeedback,
+        // which made the pick-up / drop toggle look broken. (VIBRATE is a normal permission, granted at install.)
+        try {
+            android.os.Vibrator vib = (android.os.Vibrator) a.getSystemService(android.content.Context.VIBRATOR_SERVICE);
+            if (vib != null && vib.hasVibrator()) {
+                long ms = kind == 0 ? 28 : kind == 1 ? 18 : 8;
+                vib.vibrate(android.os.VibrationEffect.createOneShot(ms, android.os.VibrationEffect.DEFAULT_AMPLITUDE));
+                return;
+            }
+        } catch (Throwable ignored) {}
         a.runOnUiThread(new Runnable() {
             @Override public void run() {
                 try {
@@ -51,6 +61,29 @@ public final class Glue {
                 } catch (Throwable ignored) {}
             }
         });
+    }
+
+    /**
+     * Starts an app with a launch animation out of the icon. mode 0 = Zoom (makeScaleUpAnimation: the app's window
+     * grows from the icon), 1 = Reveal (makeClipRevealAnimation: the full-size window is uncovered from the icon outward).
+     * x, y, w, h are the icon in window pixels. Note: some OEM skins (Funtouch included) may replace third-party launch
+     * transitions with their own; then both look the same and there is nothing an app can do about it.
+     */
+    public static boolean launchAnimated(Activity a, String pkg, String cls, int x, int y, int w, int h, int mode) {
+        try {
+            android.content.Intent i = new android.content.Intent(android.content.Intent.ACTION_MAIN);
+            i.addCategory(android.content.Intent.CATEGORY_LAUNCHER);
+            i.setComponent(new android.content.ComponentName(pkg, cls));
+            i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK | android.content.Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+            View v = a.getWindow().getDecorView();
+            android.app.ActivityOptions o = mode == 1
+                ? android.app.ActivityOptions.makeClipRevealAnimation(v, x, y, Math.max(w, 1), Math.max(h, 1))
+                : android.app.ActivityOptions.makeScaleUpAnimation(v, x, y, Math.max(w, 1), Math.max(h, 1));
+            a.startActivity(i, o.toBundle());
+            return true;
+        } catch (Throwable t) {
+            return false;
+        }
     }
 
     public static void wallpaperOffset(Activity a, float x) {

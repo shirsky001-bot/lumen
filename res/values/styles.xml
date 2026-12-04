@@ -30,4 +30,24 @@
         <item name="android:windowBackground">@android:color/black</item>
         <item name="android:windowIsTranslucent">false</item>
     </style>
+    <!-- Lumen's notification panel (PanelActivity): a see-through window over home, no system animation. -->
+    <style name="Theme.Lumen.Panel" parent="@android:style/Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+        <item name="android:backgroundDimEnabled">false</item>
+    </style>
+    <!-- Lumen's lock screen (LockActivity): black, full screen, over the keyguard. -->
+    <style name="Theme.Lumen.Lock" parent="@android:style/Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+        <item name="android:statusBarColor">@android:color/black</item>
+        <item name="android:navigationBarColor">@android:color/black</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+    </style>
 </resources>

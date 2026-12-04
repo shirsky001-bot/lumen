@@ -113,13 +113,6 @@ pub fn local_millis() -> i64 {
     1_792_878_420_000 + 2 * 3_600_000
 }
 pub fn set_light_bars(_: bool) {}
-pub fn can_install_packages() -> bool {
-    true
-}
-pub fn ask_install_permission() {}
-pub fn install_apk(_: &str) -> Result<(), String> {
-    Ok(())
-}
 pub fn expand_notifications() {}
 pub fn expand_quick_settings() {}
 pub fn battery() -> Battery {

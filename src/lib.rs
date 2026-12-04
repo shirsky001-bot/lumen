@@ -20,7 +20,6 @@ mod scroll;
 mod platform;
 mod settings;
 mod theme;
-mod update;
 mod widgets;
 
 pub use app::Lumen;
@@ -54,10 +53,6 @@ mod entry {
         }
     }
 
-    fn now_secs() -> u64 {
-        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
-    }
-
     #[unsafe(no_mangle)]
     fn android_main(app: android_activity::AndroidApp) {
         android_logger::init_once(android_logger::Config::default().with_max_level(log::LevelFilter::Info).with_tag("lumen"));
@@ -89,12 +84,6 @@ mod entry {
                     let version = unsafe { gl.get_parameter_string(eframe::glow::VERSION) };
                     log::info!("gl: {renderer} / {version}");
                     l.set_gpu(&cc.egui_ctx, &format!("{renderer} ({version})"));
-                }
-                if l.cfg.auto_update && l.cfg.last_check + 6 * 3600 < now_secs() {
-                    let ctx = cc.egui_ctx.clone();
-                    l.upd.check(move || ctx.request_repaint());
-                    l.cfg.last_check = now_secs();
-                    l.dirty = true;
                 }
                 Ok(Box::new(Root(l)))
             }),

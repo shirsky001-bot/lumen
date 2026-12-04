@@ -298,49 +298,6 @@ pub fn set_light_bars(light: bool) {
     });
 }
 
-pub fn can_install_packages() -> bool {
-    with(|env, act| {
-        let pm = package_manager(env, act)?;
-        env.call_method(&pm, "canRequestPackageInstalls", "()Z", &[])?.z()
-    })
-    .unwrap_or(false)
-}
-
-pub fn ask_install_permission() {
-    view_intent("android.settings.MANAGE_UNKNOWN_APP_SOURCES", &format!("package:{PACKAGE}"));
-}
-
-/// Hands an APK to Android's installer. The user confirms once; the receiver in Java opens that prompt.
-pub fn install_apk(path: &str) -> Result<(), String> {
-    let r = with(|env, act| {
-        let pm = package_manager(env, act)?;
-        let pi = env.call_method(&pm, "getPackageInstaller", "()Landroid/content/pm/PackageInstaller;", &[])?.l()?;
-        let params = env.new_object("android/content/pm/PackageInstaller$SessionParams", "(I)V", &[JValue::Int(1)])?;
-        let id = env.call_method(&pi, "createSession", "(Landroid/content/pm/PackageInstaller$SessionParams;)I", &[JValue::Object(&params)])?.i()?;
-        let session = env.call_method(&pi, "openSession", "(I)Landroid/content/pm/PackageInstaller$Session;", &[JValue::Int(id)])?.l()?;
-        let len = std::fs::metadata(path).map(|m| m.len() as i64).unwrap_or(-1);
-        let name = env.new_string("lumen.apk")?;
-        let out = env.call_method(&session, "openWrite", "(Ljava/lang/String;JJ)Ljava/io/OutputStream;", &[JValue::Object(&name), JValue::Long(0), JValue::Long(len)])?.l()?;
-        let data = std::fs::read(path).map_err(|_| jni::errors::Error::JavaException)?;
-        for chunk in data.chunks(256 * 1024) {
-            let arr = env.byte_array_from_slice(chunk)?;
-            env.call_method(&out, "write", "([BII)V", &[JValue::Object(&arr), JValue::Int(0), JValue::Int(chunk.len() as i32)])?;
-        }
-        env.call_method(&session, "fsync", "(Ljava/io/OutputStream;)V", &[JValue::Object(&out)])?;
-        env.call_method(&out, "close", "()V", &[])?;
-        let cls = env.new_string("dev.voer.lumen.InstallReceiver")?;
-        let pkg = env.new_string(PACKAGE)?;
-        let intent = env.new_object("android/content/Intent", "()V", &[])?;
-        env.call_method(&intent, "setClassName", "(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;", &[JValue::Object(&pkg), JValue::Object(&cls)])?;
-        // FLAG_MUTABLE | FLAG_UPDATE_CURRENT: Android adds the status extras to this intent.
-        let pending = env.call_static_method("android/app/PendingIntent", "getBroadcast", "(Landroid/content/Context;ILandroid/content/Intent;I)Landroid/app/PendingIntent;", &[JValue::Object(act), JValue::Int(id), JValue::Object(&intent), JValue::Int(0x02000000 | 0x08000000)])?.l()?;
-        let sender = env.call_method(&pending, "getIntentSender", "()Landroid/content/IntentSender;", &[])?.l()?;
-        env.call_method(&session, "commit", "(Landroid/content/IntentSender;)V", &[JValue::Object(&sender)])?;
-        Ok(())
-    });
-    r.ok_or_else(|| "Android refused the install session".to_string())
-}
-
 /// Loads an app icon as RGBA. `px` is the side of the square bitmap.
 /// Draws drawables (bottom first) into a new transparent bitmap and returns its premultiplied RGBA bytes.
 fn render_layers(env: &mut JNIEnv, px: i32, layers: &[&JObject], bounds: [i32; 4], plate: Option<i32>) -> JResult<Vec<u8>> {

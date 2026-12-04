@@ -1,6 +1,6 @@
 //! Desktop stand-in for the phone: a fixed list of apps with drawn icons.
 
-use super::{App, Battery, Notif, Category, DeviceInfo, Dynamic, Haptic, Insets, RawIcon, WidgetProvider};
+use super::{App, Battery, Category, DeviceInfo, Dynamic, Haptic, Insets, RawIcon, WidgetProvider};
 use std::collections::HashMap;
 
 const APPS: [(&str, &str, [u8; 3], Category); 45] = [
@@ -320,41 +320,12 @@ pub fn icon_packs() -> Vec<(String, String)> {
     vec![("mock.pack".into(), "Mock icons".into())]
 }
 
-// notification panel and lock screen: a fake list tests can fill, everything else does nothing
-pub static NOTIFS: std::sync::Mutex<Vec<Notif>> = std::sync::Mutex::new(Vec::new());
-pub fn notif_version() -> i32 {
-    NOTIFS.lock().map(|n| n.len() as i32).unwrap_or(0)
+// native panel and lock screen: tests only count how often the panel was asked for
+static PANEL_OPENS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+pub fn open_panel() {
+    PANEL_OPENS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
 }
-pub fn notifications() -> Vec<Notif> {
-    NOTIFS.lock().map(|n| n.clone()).unwrap_or_default()
+pub fn panel_opens() -> usize {
+    PANEL_OPENS.load(std::sync::atomic::Ordering::Relaxed)
 }
-pub fn notif_open(key: &str) -> bool {
-    notif_dismiss(key);
-    true
-}
-pub fn notif_dismiss(key: &str) {
-    if let Ok(mut n) = NOTIFS.lock() {
-        n.retain(|x| x.key != key);
-    }
-}
-pub fn notif_dismiss_all() {
-    if let Ok(mut n) = NOTIFS.lock() {
-        n.retain(|x| !x.clearable);
-    }
-}
-pub fn torch() -> bool {
-    false
-}
-pub fn open_quick(_: i32) {}
-pub fn lock_guard(_: bool) {}
-pub fn lock_take_requested() -> bool {
-    false
-}
-pub fn lock_take_unlocked() -> bool {
-    false
-}
-pub fn keyguard_locked() -> bool {
-    false
-}
-pub fn lock_show(_: bool) {}
-pub fn lock_dismiss() {}
+pub fn lock_config(_: bool, _: bool) {}

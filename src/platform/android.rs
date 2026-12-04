@@ -4,7 +4,7 @@ use super::PACKAGE;
 use jni::errors::Result as JResult;
 use jni::objects::{GlobalRef, JObject, JString, JValue};
 use jni::{JNIEnv, JavaVM};
-use super::{parse_notifs, App, Battery, Category, Notif, DeviceInfo, Dynamic, Haptic, Insets, RawIcon, WidgetProvider};
+use super::{App, Battery, Category, DeviceInfo, Dynamic, Haptic, Insets, RawIcon, WidgetProvider};
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
@@ -1074,122 +1074,32 @@ pub fn wallpaper_live() -> bool {
     .unwrap_or(false)
 }
 
-// ───────────── Lumen notification panel (Panel.java; the list comes from BadgeService) ─────────────
+// ───────────── native panel and lock screen (Kotlin views; nothing here runs at start-up) ─────────────
 
-const PANEL: &str = "dev.voer.lumen.Panel";
-const LOCK: &str = "dev.voer.lumen.LockGuard";
-
-pub fn notif_version() -> i32 {
+/// Opens Lumen's notification panel (PanelActivity, plain Android views).
+pub fn open_panel() {
     with(|env, act| {
-        let cls = glue(env, act, PANEL)?;
-        env.call_static_method(&cls, "version", "()I", &[])?.i()
-    })
-    .unwrap_or(0)
-}
-
-pub fn notifications() -> Vec<Notif> {
-    with(|env, act| {
-        let cls = glue(env, act, PANEL)?;
-        let s = env.call_static_method(&cls, "list", "()Ljava/lang/String;", &[])?.l()?;
-        Ok(parse_notifs(&jstr(env, &s)))
-    })
-    .unwrap_or_default()
-}
-
-pub fn notif_open(key: &str) -> bool {
-    with(|env, act| {
-        let cls = glue(env, act, PANEL)?;
-        let k = env.new_string(key)?;
-        env.call_static_method(&cls, "open", "(Ljava/lang/String;)Z", &[JValue::Object(&k)])?.z()
-    })
-    .unwrap_or(false)
-}
-
-pub fn notif_dismiss(key: &str) {
-    with(|env, act| {
-        let cls = glue(env, act, PANEL)?;
-        let k = env.new_string(key)?;
-        env.call_static_method(&cls, "dismiss", "(Ljava/lang/String;)V", &[JValue::Object(&k)])?;
+        let cls = glue(env, act, "dev.voer.lumen.Glue")?;
+        env.call_static_method(&cls, "openPanel", "(Landroid/app/Activity;)V", &[JValue::Object(act)])?;
         Ok(())
     });
 }
 
-pub fn notif_dismiss_all() {
+/// The lock screen setting changed: LockGuard keeps it (SharedPreferences) and starts or stops itself.
+pub fn lock_config(on: bool, count: bool) {
     with(|env, act| {
-        let cls = glue(env, act, PANEL)?;
-        env.call_static_method(&cls, "dismissAll", "()V", &[])?;
+        let cls = glue(env, act, "dev.voer.lumen.LockGuard")?;
+        env.call_static_method(&cls, "configure", "(Landroid/app/Activity;ZZ)V", &[JValue::Object(act), JValue::Bool(on as u8), JValue::Bool(count as u8)])?;
         Ok(())
     });
 }
 
-/// Flips the flashlight; returns whether it is on now.
-pub fn torch() -> bool {
-    with(|env, act| {
-        let cls = glue(env, act, PANEL)?;
-        env.call_static_method(&cls, "torch", "(Landroid/app/Activity;)Z", &[JValue::Object(act)])?.z()
-    })
-    .unwrap_or(false)
-}
-
-/// 0 Wi-Fi panel, 1 Bluetooth, 2 internet panel, 3 Settings.
-pub fn open_quick(which: i32) {
-    with(|env, act| {
-        let cls = glue(env, act, PANEL)?;
-        env.call_static_method(&cls, "openSettings", "(Landroid/app/Activity;I)V", &[JValue::Object(act), JValue::Int(which)])?;
+/// Ends this process (used by the start-up guard when no frame ever appeared). SIGKILL through Android, abort as a fallback.
+pub fn kill_self() {
+    let _ = with(|env, _| {
+        let pid = env.call_static_method("android/os/Process", "myPid", "()I", &[])?.i()?;
+        env.call_static_method("android/os/Process", "killProcess", "(I)V", &[JValue::Int(pid)])?;
         Ok(())
     });
-}
-
-// ───────────── optional Lumen lock screen (LockGuard.java). Never turns the keyguard off. ─────────────
-
-pub fn lock_guard(on: bool) {
-    with(|env, act| {
-        let cls = glue(env, act, LOCK)?;
-        env.call_static_method(&cls, "enable", "(Landroid/app/Activity;Z)V", &[JValue::Object(act), JValue::Bool(on as u8)])?;
-        Ok(())
-    });
-}
-
-fn lock_flag(name: &str) -> bool {
-    with(|env, act| {
-        let cls = glue(env, act, LOCK)?;
-        env.call_static_method(&cls, name, "()Z", &[])?.z()
-    })
-    .unwrap_or(false)
-}
-
-/// True once after the screen went off and LockGuard brought Lumen up to be the lock screen.
-pub fn lock_take_requested() -> bool {
-    lock_flag("takeRequested")
-}
-
-/// True once after the system unlocked following our dismiss request.
-pub fn lock_take_unlocked() -> bool {
-    lock_flag("takeUnlocked")
-}
-
-pub fn keyguard_locked() -> bool {
-    with(|env, act| {
-        let cls = glue(env, act, LOCK)?;
-        env.call_static_method(&cls, "keyguardLocked", "(Landroid/app/Activity;)Z", &[JValue::Object(act)])?.z()
-    })
-    .unwrap_or(false)
-}
-
-/// Show Lumen over the keyguard (setShowWhenLocked) or stop doing so.
-pub fn lock_show(on: bool) {
-    with(|env, act| {
-        let cls = glue(env, act, LOCK)?;
-        env.call_static_method(&cls, "show", "(Landroid/app/Activity;Z)V", &[JValue::Object(act), JValue::Bool(on as u8)])?;
-        Ok(())
-    });
-}
-
-/// Ask the system to unlock: its PIN / fingerprint sheet decides.
-pub fn lock_dismiss() {
-    with(|env, act| {
-        let cls = glue(env, act, LOCK)?;
-        env.call_static_method(&cls, "dismiss", "(Landroid/app/Activity;)V", &[JValue::Object(act)])?;
-        Ok(())
-    });
+    std::process::abort();
 }

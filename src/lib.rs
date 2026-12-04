@@ -12,10 +12,8 @@ mod fonts;
 mod glass;
 mod home;
 mod icons;
-pub mod lockscreen;
 mod menu;
 mod notes;
-mod panel;
 mod perf;
 mod phosphor;
 mod scroll;
@@ -27,7 +25,9 @@ mod widgets;
 pub use app::Lumen;
 pub use app::{Dialog, Screen};
 pub use config::{Action, AnimStyle, Config, Item, Mode, Placed, Preset};
-pub use platform::{files_dir, Notif};
+pub use platform::files_dir;
+#[cfg(not(target_os = "android"))]
+pub use platform::panel_opens;
 pub use settings::SettingsPage;
 
 #[cfg(target_os = "android")]
@@ -35,6 +35,32 @@ mod entry {
     use super::*;
 
     struct Root(Lumen);
+
+    /// Frames drawn in this run; the start-up guard below watches it.
+    static FRAMES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    static MARKER: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+
+    /// Start-up guard. A marker file says "a start is under way". It is removed after a few frames have been drawn.
+    /// If the next start still finds it, the last one never got there (black, stuck): this run starts in safe mode,
+    /// without the Lumen panel and widget pictures. And if no frame appears within 12 s, the process is
+    /// ended so Android starts it again (into safe mode) instead of leaving a black screen. At most 3 tries.
+    fn start_guard(dir: &str) {
+        let marker = std::path::Path::new(dir).join("boot-pending");
+        let tries: u32 = std::fs::read_to_string(&marker).ok().and_then(|t| t.trim().parse().ok()).unwrap_or(0);
+        if tries >= 1 {
+            crate::bridge::SAFE.store(true, std::sync::atomic::Ordering::Relaxed);
+            log::warn!("previous start never drew a frame: safe start (try {tries})");
+        }
+        let _ = std::fs::write(&marker, (tries + 1).to_string());
+        let _ = MARKER.set(marker);
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_secs(12));
+            if FRAMES.load(std::sync::atomic::Ordering::Relaxed) == 0 && tries < 3 {
+                log::error!("no frame after 12 s: ending the process so Android restarts it");
+                platform::kill_self();
+            }
+        });
+    }
 
     impl eframe::App for Root {
         fn clear_color(&self, _: &egui::Visuals) -> [f32; 4] {
@@ -44,6 +70,11 @@ mod entry {
         fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
             if let Some(c) = frame.info().cpu_usage {
                 self.0.note_cpu(c);
+            }
+            if FRAMES.fetch_add(1, std::sync::atomic::Ordering::Relaxed) == 5 {
+                if let Some(m) = MARKER.get() {
+                    let _ = std::fs::remove_file(m);
+                }
             }
             // a bug must never take the home screen down with it: skip the frame, reset what was in flight
             let l = &mut self.0;
@@ -74,6 +105,7 @@ mod entry {
             ..Default::default()
         };
         let dir = platform::files_dir();
+        start_guard(&dir);
         let r = eframe::run_native(
             "Lumen",
             options,

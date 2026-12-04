@@ -93,7 +93,7 @@ fn home_screens() {
 
 #[test]
 fn drawers_and_more() {
-    for (p, name) in [(Preset::Nothing, "nothing"), (Preset::Pixel, "pixel")] {
+    for (p, name) in [(Preset::Nothing, "nothing"), (Preset::Pixel, "pixel"), (Preset::Mono, "mono")] {
         let mut h = make(p, |_| {});
         lumen(&mut h).drawer_open = true;
         settle(&mut h);
@@ -515,4 +515,48 @@ fn widget_dropdowns() {
     lumen(&mut h).picker_open.insert("com.example.notes".into());
     settle(&mut h);
     shot(&mut h, "widget-dropdowns");
+}
+
+/// With a widget on the page, a long press must still open a menu: the widget's own on a widget, the home menu on empty space.
+#[test]
+fn long_press_with_widget_on_page() {
+    use lumen::{Item, Placed};
+    let mut h = make(Preset::Mono, |c| {
+        c.seeded = true;
+        c.pages[0].items.clear();
+        c.pages[0].items.push(Placed { item: Item::AppWidget { id: 900, wid: 7, pkg: "com.example".into(), cls: "W".into(), w: 4, h: 2 }, col: 0, row: 0 });
+    });
+    settle(&mut h);
+    let hold = |h: &mut Harness<'_, Option<Lumen>>, p: Pos2| {
+        touch_down(h, p);
+        for _ in 0..14 {
+            h.step();
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        touch_up(h, p);
+        h.step();
+    };
+    hold(&mut h, Pos2::new(200.0, 160.0));
+    let t = lumen(&mut h).menu.as_ref().map(|m| format!("{:?}", m.target));
+    assert!(t.as_deref().is_some_and(|t| t.contains("AppWidget")), "widget menu expected, got {t:?}");
+    lumen(&mut h).menu = None;
+    settle(&mut h);
+    hold(&mut h, Pos2::new(200.0, 640.0));
+    let t = lumen(&mut h).menu.as_ref().map(|m| format!("{:?}", m.target));
+    assert!(t.as_deref().is_some_and(|t| t.contains("Home")), "home menu expected, got {t:?}");
+}
+
+/// Mono's big date is decoration: a long press on it is a long press on empty space (menu with Settings).
+#[test]
+fn long_press_on_mono_date_opens_home_menu() {
+    let mut h = make(Preset::Mono, |_| {});
+    settle(&mut h);
+    let p = Pos2::new(150.0, 100.0);
+    touch_down(&h, p);
+    for _ in 0..14 {
+        h.step();
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    let t = lumen(&mut h).menu.as_ref().map(|m| format!("{:?}", m.target));
+    assert!(t.as_deref().is_some_and(|t| t.contains("Home")), "home menu expected, got {t:?}");
 }

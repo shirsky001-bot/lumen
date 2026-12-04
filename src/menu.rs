@@ -81,9 +81,11 @@ impl Lumen {
                 v.push((ph::X, "Remove folder", Act::DissolveFolder(*id), true));
                 v
             }
-            Target::Widget(id) => vec![(ph::X, "Remove widget", Act::RemoveKey(format!("widget:{id}")), true)],
+            // every widget menu also has a way into Lumen settings, so a big widget can never lock you out
+            Target::Widget(id) => vec![(ph::GEAR, "Lumen settings", Act::Settings, false), (ph::X, "Remove widget", Act::RemoveKey(format!("widget:{id}")), true)],
             Target::AppWidget(id) => vec![
                 (ph::ARROWS_OUT_CARDINAL, "Resize", Act::StartResize(*id), false),
+                (ph::GEAR, "Lumen settings", Act::Settings, false),
                 (ph::X, "Remove widget", Act::RemoveKey(format!("awidget:{id}")), true),
             ],
         }

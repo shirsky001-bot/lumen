@@ -158,7 +158,11 @@ public final class Widgets {
             @Override public Void call() {
                 sizes.remove(id);
                 AppWidgetHostView v = views.remove(id);
-                if (v != null && v.getParent() instanceof ViewGroup) ((ViewGroup) v.getParent()).removeView(v);
+                if (v != null && v.getParent() instanceof ViewGroup) {
+                    ViewGroup wrap = (ViewGroup) v.getParent();
+                    wrap.removeView(v);
+                    if (wrap.getParent() instanceof ViewGroup) ((ViewGroup) wrap.getParent()).removeView(wrap);
+                }
                 try { host.deleteAppWidgetId(id); } catch (Throwable ignored) {}
                 return null;
             }
@@ -174,7 +178,14 @@ public final class Widgets {
                     if (info == null) return null;
                     v = host.createView(act, id, info);
                     v.setAlpha(0.01f);
-                    act.addContentView(v, new FrameLayout.LayoutParams(w, h));
+                    // The view only exists so the widget can draw into a bitmap. It must never catch real touches
+                    // (it sat over the top-left of the screen and swallowed long presses): the wrapper refuses them,
+                    // while touch() below still feeds the view directly.
+                    FrameLayout wrap = new FrameLayout(act) {
+                        @Override public boolean dispatchTouchEvent(MotionEvent e) { return false; }
+                    };
+                    wrap.addView(v, new FrameLayout.LayoutParams(w, h));
+                    act.addContentView(wrap, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
                     views.put(id, v);
                 }
                 int[] last = sizes.get(id);

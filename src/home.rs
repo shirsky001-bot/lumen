@@ -609,7 +609,7 @@ impl Lumen {
             groups.push(("Suggestions".to_string(), None, sug));
         }
         for cat in platform::Category::ALL {
-            let mut v: Vec<&platform::App> = self.apps.iter().filter(|a| a.category == cat && !self.cfg.hidden.contains(&a.pkg)).collect();
+            let mut v: Vec<&platform::App> = self.apps.iter().filter(|a| a.category == cat && !self.cfg.drawer_hidden(&a.pkg)).collect();
             if v.is_empty() {
                 continue;
             }
@@ -667,7 +667,7 @@ impl Lumen {
             }
         }
         if let Some(cat) = self.open_category {
-            let mut v: Vec<&platform::App> = self.apps.iter().filter(|a| a.category == cat && !self.cfg.hidden.contains(&a.pkg)).collect();
+            let mut v: Vec<&platform::App> = self.apps.iter().filter(|a| a.category == cat && !self.cfg.drawer_hidden(&a.pkg)).collect();
             v.sort_by(|a, b| a.key.cmp(&b.key));
             return Some((cat.name().to_string(), v.into_iter().map(|a| a.pkg.clone()).collect(), false));
         }
@@ -1063,6 +1063,10 @@ impl Lumen {
         }
         if let Some(pg) = self.cfg.pages.get(pi) {
             for pl in &pg.items {
+                // Minimal Mono's big date is decoration: taps on it count as empty space (double tap locks, long press opens the menu)
+                if !self.edit && matches!(pl.item, Item::Widget { kind: WidgetKind::MonoDate, .. }) {
+                    continue;
+                }
                 let (w, h) = pl.item.span(self.cfg.cols);
                 if geo.cell_rect(pl.col, pl.row, w.min(self.cfg.cols), h.min(self.cfg.rows)).contains(pos) {
                     return Hit::Item(pl.item.key());

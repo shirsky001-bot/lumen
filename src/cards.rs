@@ -112,6 +112,7 @@ pub fn paint(p: &Painter, rect: Rect, kind: WidgetKind, cfg: &Config, pal: &Pale
             p.text(center, Align2::CENTER_CENTER, format!("{}%", live.battery.level), fonts::body(cfg, 17.0 * fs, true), if pal.light { Color32::BLACK } else { Color32::WHITE });
             p.text(pos2(card.center().x, card.bottom() - 16.0), Align2::CENTER_CENTER, if live.battery.charging { "Charging" } else { "Battery" }, fonts::body(cfg, 12.0 * fs, false), pal.dim);
         }
+        WidgetKind::MonoDate => mono_date(p, r, cfg, pal, live),
         WidgetKind::SearchBar => widgets::search_pill(p, rect.shrink2(vec2(6.0, 4.0)), "Search", cfg, pal, cfg.preset == Preset::Pixel),
     }
 }
@@ -139,4 +140,31 @@ fn analog(p: &Painter, r: Rect, cfg: &Config, pal: &Palette, c: &ClockInfo) {
     let orange = Color32::from_rgb(255, 149, 0);
     hand(c.sec as f32 / 60.0 * std::f32::consts::TAU, rad * 0.85, 1.2, orange);
     p.circle_filled(ctr, 3.4, orange);
+}
+
+/// Minimal Mono date: a giant faint day number behind "Monday / Jan / 13" in bold condensed type, then a small
+/// battery line and a thin divider. No card, no box: it sits straight on the wallpaper.
+fn mono_date(p: &Painter, r: Rect, _cfg: &Config, pal: &Palette, live: &Live) {
+    let c = live.clock;
+    let k = (r.height() / 300.0).clamp(0.55, 1.3);
+    let white = pal.home_text;
+    // giant number, translucent, right aligned and vertically centred behind the text
+    p.text(pos2(r.right() - 2.0, r.center().y), Align2::RIGHT_CENTER, c.day.to_string(), fonts::condensed(r.height() * 1.05), white.gamma_multiply(0.12));
+    let x = r.left() + 14.0;
+    let size = 58.0 * k;
+    let step = size * 0.92;
+    let mut y = r.top() + 6.0 * k;
+    for line in [c.weekday_full().to_string(), c.month_short().to_string(), c.day.to_string()] {
+        p.text(pos2(x, y), Align2::LEFT_TOP, line, fonts::condensed(size), white);
+        y += step;
+    }
+    // small info line: battery
+    y += 16.0 * k;
+    let b = live.battery;
+    let icon = if b.charging { ph::BATTERY_CHARGING } else if b.level < 20 { ph::BATTERY_LOW } else { ph::BATTERY_FULL };
+    widgets::glyph_at(p, pos2(x + 1.0, y + 8.0), Align2::LEFT_CENTER, icon, 16.0, white);
+    p.text(pos2(x + 24.0, y + 8.0), Align2::LEFT_CENTER, format!("{}%{}", b.level, if b.charging { " · Charging" } else { "" }), fonts::condensed(17.0), white.gamma_multiply(0.85));
+    // thin divider
+    y += 30.0 * k;
+    p.line_segment([pos2(x, y), pos2(r.right() - 14.0, y)], Stroke::new(1.0, white.gamma_multiply(0.35)));
 }

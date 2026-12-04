@@ -7,7 +7,6 @@ use crate::config::{Action, Config, Item, Preset, Search};
 use crate::icons::{self, Icons};
 use crate::platform::{self, App, Battery, Category, Dynamic, Haptic, Insets};
 use crate::theme::{self, Palette};
-use crate::update::Updater;
 use egui::{Context, Pos2, Rect, Vec2};
 use std::collections::HashMap;
 use std::sync::mpsc::{channel, Receiver};
@@ -189,7 +188,6 @@ pub struct Lumen {
     pub by_pkg: HashMap<String, usize>,
     apps_rx: Receiver<Vec<App>>,
     pub icons: Option<Icons>,
-    pub upd: Updater,
     pub version: String,
     pub screen: Screen,
     pub settings_stack: Vec<crate::settings::SettingsPage>,
@@ -315,12 +313,11 @@ impl Lumen {
             last_launch: -10.0,
             system_dark,
             wallpaper_dark_text: false,
-            icons: Some(Icons::new(ctx, icons::Style { shape: cfg.shape, radius: cfg.icon_radius, mono: cfg.themed_icons, px: icons::px_for(cfg.icon_size.max(cfg.dock_icon_size), ctx.pixels_per_point()), pack: icons::pack_id(&cfg.icon_pack) }, dir.clone(), !platform::device_info().low_ram)),
+            icons: Some(Icons::new(ctx, icons::Style { shape: cfg.shape, radius: cfg.icon_radius, mono: cfg.themed_icons, px: icons::px_for(cfg.icon_size.max(cfg.dock_icon_size), ctx.pixels_per_point()), pack: icons::pack_id(&cfg.icon_pack), outline: cfg.preset == Preset::Mono }, dir.clone(), !platform::device_info().low_ram)),
             dir,
             apps: Default::default(),
             by_pkg: HashMap::new(),
             apps_rx: spawn_app_scan(ctx),
-            upd: Updater::default(),
             version: platform::version_name(),
             screen: Screen::Home,
             settings_stack: vec![],
@@ -448,7 +445,7 @@ impl Lumen {
         st.spacing.slider_width = 150.0;
         ctx.set_global_style(st);
         if !ctx.input(|i| i.pointer.any_down()) {
-            let style = icons::Style { shape: self.cfg.shape, radius: self.cfg.icon_radius, mono: self.cfg.themed_icons, pack: icons::pack_id(&self.cfg.icon_pack), px: { let px = icons::px_for(self.cfg.icon_size.max(self.cfg.dock_icon_size), ctx.pixels_per_point()); if self.light { px.min(112) } else { px } } };
+            let style = icons::Style { shape: self.cfg.shape, radius: self.cfg.icon_radius, mono: self.cfg.themed_icons, pack: icons::pack_id(&self.cfg.icon_pack), outline: self.cfg.preset == Preset::Mono, px: { let px = icons::px_for(self.cfg.icon_size.max(self.cfg.dock_icon_size), ctx.pixels_per_point()); if self.light { px.min(112) } else { px } } };
             if let Some(ic) = self.icons.as_mut() {
                 ic.restyle(style);
             }
@@ -838,8 +835,12 @@ impl Lumen {
             Preset::Nothing => &[crate::config::WidgetKind::DotClock],
             Preset::Pixel => &[crate::config::WidgetKind::Glance],
             Preset::Ios => &[crate::config::WidgetKind::Calendar, crate::config::WidgetKind::ClockAnalog],
+            Preset::Mono => &[crate::config::WidgetKind::MonoDate],
             Preset::Custom => &[],
         };
+        if preset == Preset::Mono {
+            items.clear(); // no apps on the Minimal Mono home screen
+        }
         let mut front = vec![];
         for k in kinds {
             let id = self.cfg.new_id();
@@ -1055,7 +1056,7 @@ impl Lumen {
         // a panic in the middle would leave them empty for good (and every next frame would fail the same way)
         if self.icons.is_none() {
             let px = icons::px_for(self.cfg.icon_size.max(self.cfg.dock_icon_size), ctx.pixels_per_point());
-            let style = icons::Style { shape: self.cfg.shape, radius: self.cfg.icon_radius, mono: self.cfg.themed_icons, pack: icons::pack_id(&self.cfg.icon_pack), px: if self.light { px.min(112) } else { px } };
+            let style = icons::Style { shape: self.cfg.shape, radius: self.cfg.icon_radius, mono: self.cfg.themed_icons, pack: icons::pack_id(&self.cfg.icon_pack), outline: self.cfg.preset == Preset::Mono, px: if self.light { px.min(112) } else { px } };
             self.icons = Some(Icons::new(ctx, style, self.dir.clone(), !self.device.low_ram));
         }
         if self.apps.is_empty() {

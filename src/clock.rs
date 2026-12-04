@@ -60,6 +60,10 @@ impl ClockInfo {
         format!("{} {} {}", DAYS[self.weekday].to_uppercase(), self.day, MONTHS[(self.month - 1) as usize].to_uppercase())
     }
 
+    pub fn month_short(&self) -> &'static str {
+        MONTHS[(self.month - 1) as usize]
+    }
+
     pub fn weekday_full(&self) -> &'static str {
         DAYS_FULL[self.weekday]
     }

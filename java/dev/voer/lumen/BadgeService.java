@@ -13,6 +13,13 @@ public final class BadgeService extends NotificationListenerService {
     /** The connected listener, for Lumen's notification panel (Panel.java). Null while not allowed / disconnected. */
     static volatile BadgeService instance;
     static volatile int version = 0;
+    /** The native panel / lock screen (Kotlin) listen here while they show; called on the main thread. */
+    static volatile Runnable listener;
+
+    private static void changed() {
+        Runnable r = listener;
+        if (r != null) try { r.run(); } catch (Throwable ignored) {}
+    }
 
     private void recount() {
         try {
@@ -30,8 +37,8 @@ public final class BadgeService extends NotificationListenerService {
         } catch (Throwable ignored) {}
     }
 
-    @Override public void onListenerConnected() { instance = this; recount(); }
-    @Override public void onNotificationPosted(StatusBarNotification sbn) { recount(); }
-    @Override public void onNotificationRemoved(StatusBarNotification sbn) { recount(); }
-    @Override public void onListenerDisconnected() { instance = null; counts.clear(); version++; }
+    @Override public void onListenerConnected() { instance = this; recount(); changed(); }
+    @Override public void onNotificationPosted(StatusBarNotification sbn) { recount(); changed(); }
+    @Override public void onNotificationRemoved(StatusBarNotification sbn) { recount(); changed(); }
+    @Override public void onListenerDisconnected() { instance = null; counts.clear(); version++; changed(); }
 }

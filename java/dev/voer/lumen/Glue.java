@@ -341,4 +341,21 @@ public final class Glue {
         LumenActivity.homePressed = false;
         return was;
     }
+
+    /** Swipe down on home: Lumen's notification panel, plain Android views (PanelActivity.kt), no egui. */
+    public static void openPanel(final Activity a) {
+        a.runOnUiThread(new Runnable() {
+            @Override public void run() {
+                try {
+                    android.content.Intent i = new android.content.Intent().setClassName(a, "dev.voer.lumen.PanelActivity")
+                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NO_ANIMATION);
+                    a.startActivity(i);
+                    a.overridePendingTransition(0, 0);
+                } catch (Throwable t) {
+                    android.util.Log.w("lumen-panel", "panel: " + t);
+                    Panel.expandSystem(a);
+                }
+            }
+        });
+    }
 }

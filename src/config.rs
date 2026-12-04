@@ -9,6 +9,8 @@ pub enum Preset {
     Nothing,
     Pixel,
     Ios,
+    /// Minimal Mono: black and white, no icons on the home screen, a big date, a thin outline dock
+    Mono,
     Custom,
 }
 
@@ -167,10 +169,12 @@ pub enum WidgetKind {
     Calendar,
     Battery,
     SearchBar,
+    /// Minimal Mono: weekday / month / day in bold condensed type over a giant faint day number
+    MonoDate,
 }
 
 impl WidgetKind {
-    pub const ALL: [WidgetKind; 10] = [
+    pub const ALL: [WidgetKind; 11] = [
         WidgetKind::Glance,
         WidgetKind::ClockStack,
         WidgetKind::ClockDigital,
@@ -181,6 +185,7 @@ impl WidgetKind {
         WidgetKind::Calendar,
         WidgetKind::Battery,
         WidgetKind::SearchBar,
+        WidgetKind::MonoDate,
     ];
 
     pub fn name(self) -> &'static str {
@@ -195,6 +200,7 @@ impl WidgetKind {
             WidgetKind::Calendar => "Calendar",
             WidgetKind::Battery => "Battery",
             WidgetKind::SearchBar => "Search bar",
+            WidgetKind::MonoDate => "Mono date",
         }
     }
 
@@ -212,6 +218,7 @@ impl WidgetKind {
             WidgetKind::Calendar => (2, 2),
             WidgetKind::Battery => (2, 2),
             WidgetKind::SearchBar => (w(4), 1),
+            WidgetKind::MonoDate => (w(4), 3),
         }
     }
 }
@@ -340,8 +347,6 @@ pub struct Config {
     pub hide_status_bar: bool,
     pub hide_nav_bar: bool,
     pub rotate: bool,
-    pub auto_update: bool,
-    pub last_check: u64,
     pub seeded: bool,
     /// the layout was already adapted to a big screen once
     pub adapted: bool,
@@ -365,7 +370,7 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         let mut c = Config {
-            preset: Preset::Pixel,
+            preset: Preset::Mono,
             mode: Mode::Auto,
             accent: [138, 180, 248],
             dynamic: true,
@@ -429,8 +434,6 @@ impl Default for Config {
             hide_status_bar: false,
             hide_nav_bar: false,
             rotate: false,
-            auto_update: true,
-            last_check: 0,
             seeded: false,
             adapted: false,
             big: false,
@@ -444,7 +447,7 @@ impl Default for Config {
             launches: HashMap::new(),
             next_id: 1,
         };
-        c.apply_preset(Preset::Pixel);
+        c.apply_preset(Preset::Mono);
         c
     }
 }
@@ -560,6 +563,45 @@ impl Config {
                 self.long_press_empty = Action::Edit;
                 self.anim_style = AnimStyle::Auto;
             }
+            Preset::Mono => {
+                // black and white only; no icons on the home screen, the dock is the only row of apps
+                self.mode = Mode::Dark;
+                self.accent = [255, 255, 255];
+                self.dynamic = false;
+                self.shape = Shape::Circle;
+                self.icon_size = 44.0;
+                self.cols = 4;
+                self.rows = 6;
+                self.dock_slots = 5;
+                self.labels = false;
+                self.dock_labels = false;
+                self.themed_icons = true; // single-color glyphs; icons.rs turns them into thin outlines for this preset
+                self.search = Search::Off;
+                self.drawer = DrawerStyle::List; // TODO(phase 2): text-only list; until then the list still shows icons + names
+                self.drawer_cols = 4;
+                self.suggestions = false;
+                self.app_library = false;
+                self.dock = DockStyle::Bare;
+                self.font_scale = 1.0;
+                self.wallpaper_dim = 0.35; // darkens the system wallpaper so white text stays readable
+                self.page_dots = false;
+                self.badges = Badges::Off;
+                self.swipe_down = Action::Notifications;
+                self.swipe_up = Action::Drawer;
+                self.dock_icon_size = 44.0;
+                self.dots_style = DotsStyle::Dots;
+                self.widget_radius = 0.0;
+                self.label_size = 11.0;
+                self.label_shadow = false;
+                self.drawer_opacity = 1.0;
+                self.drawer_scrubber = true;
+                self.page_effect = PageEffect::Slide;
+                self.launch_anim = LaunchAnim::None;
+                self.long_press_empty = Action::Menu;
+                self.double_tap = Action::LockScreen; // needs the Lumen accessibility service (Settings asks for it)
+                self.auto_add = false; // new apps do not land on the home screen
+                self.anim_style = AnimStyle::Off;
+            }
             Preset::Custom => return,
         }
         if self.big {
@@ -576,13 +618,16 @@ impl Config {
             Preset::Nothing => &[WidgetKind::DotClock],
             Preset::Pixel => &[WidgetKind::Glance],
             Preset::Ios => &[WidgetKind::Calendar, WidgetKind::ClockAnalog],
+            Preset::Mono => &[WidgetKind::MonoDate],
             Preset::Custom => &[],
         };
-        let all = [WidgetKind::Glance, WidgetKind::DotClock, WidgetKind::Calendar, WidgetKind::ClockAnalog];
+        let all = [WidgetKind::Glance, WidgetKind::DotClock, WidgetKind::Calendar, WidgetKind::ClockAnalog, WidgetKind::MonoDate];
         let mut items: Vec<Item> = self
             .reading_order()
             .into_iter()
             .filter(|it| !matches!(it, Item::Widget { kind, .. } if all.contains(kind) && !sig.contains(kind)))
+            // Minimal Mono keeps apps off the home screen (they stay in the dock and the drawer)
+            .filter(|it| p != Preset::Mono || matches!(it, Item::Widget { .. } | Item::AppWidget { .. }))
             .collect();
         let mut front: Vec<Item> = vec![];
         for k in sig {

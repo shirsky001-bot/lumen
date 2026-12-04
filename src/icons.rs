@@ -35,6 +35,8 @@ pub struct Style {
     pub px: i32,
     /// hash of the icon pack name, 0 = none
     pub pack: u32,
+    /// single-color glyphs are reduced to a thin outline (Minimal Mono)
+    pub outline: bool,
 }
 
 struct Req {
@@ -99,6 +101,32 @@ fn hash(s: &str) -> String {
     format!("{h:016x}")
 }
 
+/// Keeps only the edge of a single-color glyph: alpha minus the same alpha shrunk by a few pixels, in white.
+/// Premultiplied RGBA in and out; the stroke is about px/64 wide, so it stays thin at any icon size.
+fn outline(rgba: &mut [u8], size: usize) {
+    let r = (size / 64).max(1);
+    let alpha: Vec<u8> = rgba.chunks_exact(4).map(|p| p[3]).collect();
+    // separable minimum filter = erosion
+    let mut tmp = alpha.clone();
+    for y in 0..size {
+        for x in 0..size {
+            let (lo, hi) = (x.saturating_sub(r), (x + r).min(size - 1));
+            tmp[y * size + x] = (lo..=hi).map(|i| alpha[y * size + i]).min().unwrap_or(0);
+        }
+    }
+    let mut eroded = tmp.clone();
+    for y in 0..size {
+        let (lo, hi) = (y.saturating_sub(r), (y + r).min(size - 1));
+        for x in 0..size {
+            eroded[y * size + x] = (lo..=hi).map(|j| tmp[j * size + x]).min().unwrap_or(0);
+        }
+    }
+    for (i, p) in rgba.chunks_exact_mut(4).enumerate() {
+        let a = alpha[i].saturating_sub(eroded[i]);
+        p.copy_from_slice(&[a, a, a, a]);
+    }
+}
+
 fn cache_file(dir: &std::path::Path, app: &App, px: i32, mono: bool, pack: u32) -> PathBuf {
     dir.join(hash(&format!("{}|{}|{}|{}|{}|{}|v4", app.pkg, app.cls, app.stamp, px, mono, pack)))
 }
@@ -154,6 +182,8 @@ impl Icons {
                         let mut rgba = raw.rgba;
                         if !raw.mono {
                             mask(&mut rgba, raw.size, req.style);
+                        } else if req.style.outline {
+                            outline(&mut rgba, raw.size);
                         }
                         (ColorImage::from_rgba_premultiplied([raw.size, raw.size], &rgba), raw.mono)
                     });

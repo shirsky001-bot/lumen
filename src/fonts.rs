@@ -45,6 +45,7 @@ pub fn install(ctx: &Context, scripts: u8) {
     add(&mut defs, "inter-s", include_bytes!("../assets/fonts/Inter-Semibold.ttf"));
     add(&mut defs, "mono", include_bytes!("../assets/fonts/DMMono-Regular.ttf"));
     add(&mut defs, "mono-m", include_bytes!("../assets/fonts/DMMono-Medium.ttf"));
+    add(&mut defs, "cond", include_bytes!(concat!(env!("OUT_DIR"), "/BarlowCondensed-Bold.ttf")));
     add(&mut defs, "ph", include_bytes!("../assets/Phosphor.ttf"));
     add(&mut defs, "ph-fill", include_bytes!("../assets/Phosphor-Fill.ttf"));
 
@@ -78,6 +79,7 @@ pub fn install(ctx: &Context, scripts: u8) {
     family(&mut defs, "inter-s", "inter-s");
     family(&mut defs, "mono", "mono");
     family(&mut defs, "mono-m", "mono-m");
+    family(&mut defs, "cond", "cond");
     defs.families.insert(FontFamily::Name(ICONS.into()), vec!["ph".into()]);
     defs.families.insert(FontFamily::Name(ICONS_FILL.into()), vec!["ph-fill".into()]);
     let mut prop = vec!["gs".to_string()];
@@ -95,7 +97,7 @@ fn names(cfg: &Config) -> (&'static str, &'static str, &'static str, &'static st
         FontChoice::Mono => ("mono", "mono-m", "mono", "mono-m"),
         FontChoice::System => ("gs", "gs-m", "gs", "gs-m"),
         FontChoice::Preset => match cfg.preset {
-            Preset::Ios => ("inter", "inter-s", "inter", "inter-s"),
+            Preset::Ios | Preset::Mono => ("inter", "inter-s", "inter", "inter-s"),
             Preset::Nothing => ("gs", "gs-m", "mono", "mono-m"),
             _ => ("gs", "gs-m", "gs", "gs-m"),
         },
@@ -114,6 +116,11 @@ pub fn label(cfg: &Config, size: f32, medium: bool) -> FontId {
 
 pub fn mono(size: f32, medium: bool) -> FontId {
     FontId::new(size, FontFamily::Name((if medium { "mono-m" } else { "mono" }).into()))
+}
+
+/// Bold condensed type (Barlow Condensed Bold, SIL OFL) for the Minimal Mono date.
+pub fn condensed(size: f32) -> FontId {
+    FontId::new(size, FontFamily::Name("cond".into()))
 }
 
 pub fn icon(size: f32) -> FontId {

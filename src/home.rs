@@ -387,6 +387,7 @@ impl Lumen {
             Preset::Ios => (0.08, 0.0),
             Preset::Pixel => (0.05, 0.5),
             Preset::Nothing => (0.0, 0.75),
+            Preset::Mono => (0.0, 0.5),
             Preset::Custom => (0.04, 0.3),
         };
         let resume = self.resume_t.x.clamp(0.0, 1.0);
@@ -1303,7 +1304,7 @@ impl Lumen {
                             // a Lumen widget opens the app it stands for
                             let (action, data): (Option<&str>, Option<&str>) = match kind {
                                 WidgetKind::SearchBar => (None, None),
-                                WidgetKind::Calendar | WidgetKind::DotDate => (Some("android.intent.action.VIEW"), Some("content://com.android.calendar/time")),
+                                WidgetKind::Calendar | WidgetKind::DotDate | WidgetKind::MonoDate => (Some("android.intent.action.VIEW"), Some("content://com.android.calendar/time")),
                                 WidgetKind::Battery | WidgetKind::DotBattery => (Some("android.intent.action.POWER_USAGE_SUMMARY"), None),
                                 _ => (Some("android.intent.action.SHOW_ALARMS"), None),
                             };

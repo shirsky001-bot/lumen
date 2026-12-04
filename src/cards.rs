@@ -21,6 +21,10 @@ pub fn paint(p: &Painter, rect: Rect, kind: WidgetKind, cfg: &Config, pal: &Pale
     let r = rect.shrink2(vec2(6.0, 4.0));
     let fs = cfg.font_scale;
     let c = live.clock;
+    // Minimal Mono: every Lumen widget turns into white condensed type straight on the wallpaper, no cards or plates
+    if cfg.preset == Preset::Mono && !matches!(kind, WidgetKind::MonoDate | WidgetKind::SearchBar) {
+        return mono_card(p, r, kind, cfg, pal, live);
+    }
     match kind {
         WidgetKind::Glance => {
             // Pixel "At a glance": the date, big, left aligned, with one quiet line under it
@@ -167,4 +171,75 @@ fn mono_date(p: &Painter, r: Rect, _cfg: &Config, pal: &Palette, live: &Live) {
     // thin divider
     y += 30.0 * k;
     p.line_segment([pos2(x, y), pos2(r.right() - 14.0, y)], Stroke::new(1.0, white.gamma_multiply(0.35)));
+}
+
+/// The Minimal Mono look for the other built-in widgets: white, bold condensed, no plates, thin strokes.
+fn mono_card(p: &Painter, r: Rect, kind: WidgetKind, cfg: &Config, pal: &Palette, live: &Live) {
+    let c = live.clock;
+    let white = pal.home_text;
+    let fs = cfg.font_scale;
+    let k = (r.height() / 160.0).clamp(0.5, 1.6);
+    let x = r.left() + 12.0;
+    let battery = |p: &Painter, pos: egui::Pos2, size: f32| {
+        let b = live.battery;
+        let icon = if b.charging { ph::BATTERY_CHARGING } else if b.level < 20 { ph::BATTERY_LOW } else { ph::BATTERY_FULL };
+        widgets::glyph_at(p, pos, Align2::LEFT_CENTER, icon, size, white);
+        p.text(pos + vec2(size + 6.0, 0.0), Align2::LEFT_CENTER, format!("{}%{}", b.level, if b.charging { " · Charging" } else { "" }), fonts::condensed(size + 1.0), white.gamma_multiply(0.85));
+    };
+    match kind {
+        WidgetKind::Glance => {
+            let size = (r.height() * 0.42).clamp(22.0, 44.0) * fs;
+            p.text(pos2(x, r.top() + 2.0), Align2::LEFT_TOP, c.date(), fonts::condensed(size), white);
+            battery(p, pos2(x + 1.0, r.top() + size * 1.25 + 8.0), 15.0);
+        }
+        WidgetKind::ClockStack => {
+            let size = (r.height() * 0.5).min(r.width() * 0.45) * fs;
+            p.text(pos2(x, r.top()), Align2::LEFT_TOP, format!("{:02}", c.hour_shown()), fonts::condensed(size), white);
+            p.text(pos2(x, r.top() + size * 0.95), Align2::LEFT_TOP, format!("{:02}", c.min), fonts::condensed(size), white.gamma_multiply(0.55));
+        }
+        WidgetKind::ClockDigital | WidgetKind::DotClock => {
+            let size = (r.height() * 0.58).min(r.width() * 0.3) * fs;
+            p.text(pos2(x, r.top()), Align2::LEFT_TOP, c.time(), fonts::condensed(size), white);
+            p.text(pos2(x + 2.0, r.top() + size * 1.02), Align2::LEFT_TOP, c.date().to_uppercase(), fonts::condensed(16.0 * fs * k.min(1.2)), white.gamma_multiply(0.7));
+        }
+        WidgetKind::ClockAnalog => {
+            let ctr = r.center();
+            let rad = r.width().min(r.height()) * 0.42;
+            for i in 0..12 {
+                let a = i as f32 / 12.0 * std::f32::consts::TAU;
+                let d = vec2(a.sin(), -a.cos());
+                let len = if i % 3 == 0 { 9.0 } else { 4.0 };
+                p.line_segment([ctr + d * (rad - len), ctr + d * rad], Stroke::new(if i % 3 == 0 { 2.0 } else { 1.0 }, white.gamma_multiply(if i % 3 == 0 { 0.95 } else { 0.45 })));
+            }
+            let hand = |angle: f32, len: f32, w: f32, col: Color32| {
+                let d = vec2(angle.sin(), -angle.cos());
+                p.line_segment([ctr, ctr + d * len], Stroke::new(w, col));
+            };
+            let h = (c.hour % 12) as f32 + c.min as f32 / 60.0;
+            hand(h / 12.0 * std::f32::consts::TAU, rad * 0.5, 3.0, white);
+            hand(c.min as f32 / 60.0 * std::f32::consts::TAU, rad * 0.8, 2.0, white);
+            p.circle_filled(ctr, 2.6, white);
+        }
+        WidgetKind::Calendar | WidgetKind::DotDate => {
+            p.text(pos2(x, r.top() + 4.0), Align2::LEFT_TOP, c.weekday_full().to_uppercase(), fonts::condensed(18.0 * fs * k.min(1.2)), white.gamma_multiply(0.7));
+            p.text(pos2(x - 2.0, r.top() + 22.0 * k.min(1.2)), Align2::LEFT_TOP, c.day.to_string(), fonts::condensed((r.height() * 0.62).min(r.width() * 0.6) * fs), white);
+        }
+        WidgetKind::Battery | WidgetKind::DotBattery => {
+            let ctr = r.center() - vec2(0.0, 6.0);
+            let rad = r.height().min(r.width()) * 0.32;
+            p.circle_stroke(ctr, rad, Stroke::new(2.0, white.gamma_multiply(0.25)));
+            let n = 64;
+            let lit = (live.battery.level as usize * n) / 100;
+            let pts: Vec<_> = (0..=lit).map(|i| {
+                let a = -std::f32::consts::FRAC_PI_2 + i as f32 / n as f32 * std::f32::consts::TAU;
+                ctr + vec2(a.cos(), a.sin()) * rad
+            }).collect();
+            if pts.len() > 1 {
+                p.add(egui::Shape::line(pts, Stroke::new(2.0, white)));
+            }
+            p.text(ctr, Align2::CENTER_CENTER, format!("{}%", live.battery.level), fonts::condensed(rad * 0.7), white);
+            p.text(pos2(r.center().x, r.bottom() - 12.0), Align2::CENTER_CENTER, if live.battery.charging { "CHARGING" } else { "BATTERY" }, fonts::condensed(13.0), white.gamma_multiply(0.6));
+        }
+        WidgetKind::MonoDate | WidgetKind::SearchBar => {}
+    }
 }

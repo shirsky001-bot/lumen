@@ -1,5 +1,10 @@
-//! Widgets that belong to other apps. Android draws them off screen as Views; a worker asks for a picture of
-//! each one now and then and Lumen shows it as a texture. Taps are sent back to the real view.
+//! Widgets that belong to other apps (KWGT and friends). Android keeps them as real Views in a hidden layer of
+//! Lumen's window (NativeActivity owns the surface and the input, so they are never drawn on screen and never
+//! touched directly). Lumen shows a picture of each one as a texture:
+//! - a watcher thread asks Java which widgets changed (their parent notices invalidations) and takes a new picture
+//!   of those, at most ~15 a second (~10 in light mode), only for widgets on screen right now; nothing on screen,
+//!   no work. A slow safety refresh (every 3 s) covers widgets whose changes are not noticed.
+//! - taps on the texture are mapped to the widget's own pixels and sent to the real view as down + up.
 
 use crate::platform::{self, WidgetProvider};
 use egui::{ColorImage, Context, TextureHandle, TextureId, TextureOptions};
@@ -7,7 +12,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 enum Req {
     Render { wid: i32, w: i32, h: i32 },
@@ -38,6 +43,10 @@ pub struct AppWidgets {
     providers_asked: bool,
     pub events: Arc<Mutex<Vec<Event>>>,
     ctx: Context,
+    /// widgets painted this frame, with their pixel size
+    seen: RefCell<HashMap<i32, (i32, i32)>>,
+    /// what the watcher keeps fresh: the widgets on screen
+    visible: Arc<Mutex<HashMap<i32, (i32, i32)>>>,
 }
 
 impl AppWidgets {
@@ -73,7 +82,40 @@ impl AppWidgets {
                 ctx2.request_repaint();
             }
         });
-        AppWidgets { tx, rx, tex: HashMap::new(), previews: HashMap::new(), preview_asked: Default::default(), asked: Default::default(), providers: None, providers_asked: false, events: Arc::new(Mutex::new(vec![])), ctx: ctx.clone() }
+        let visible: Arc<Mutex<HashMap<i32, (i32, i32)>>> = Default::default();
+        {
+            let (visible, tx) = (visible.clone(), tx.clone());
+            std::thread::spawn(move || {
+                platform::background_thread();
+                let mut last: HashMap<i32, Instant> = HashMap::new();
+                loop {
+                    let vis = visible.lock().map(|v| v.clone()).unwrap_or_default();
+                    if vis.is_empty() {
+                        // nothing on screen: no JNI calls, just a slow look whether that changed
+                        std::thread::sleep(Duration::from_millis(250));
+                        continue;
+                    }
+                    let light = crate::perf::light();
+                    let (frame, safety) = if light { (Duration::from_millis(100), Duration::from_secs(5)) } else { (Duration::from_millis(66), Duration::from_secs(3)) };
+                    let changed = platform::widget_take_dirty();
+                    let now = Instant::now();
+                    for (wid, (w, h)) in &vis {
+                        let since = last.get(wid).map(|t| now.duration_since(*t));
+                        let due = match since {
+                            None => true,
+                            Some(s) => (changed.contains(wid) && s >= frame) || s >= safety,
+                        };
+                        if due {
+                            last.insert(*wid, now);
+                            let _ = tx.send(Req::Render { wid: *wid, w: *w, h: *h });
+                        }
+                    }
+                    last.retain(|w, _| vis.contains_key(w));
+                    std::thread::sleep(frame);
+                }
+            });
+        }
+        AppWidgets { tx, rx, tex: HashMap::new(), previews: HashMap::new(), preview_asked: Default::default(), asked: Default::default(), providers: None, providers_asked: false, events: Arc::new(Mutex::new(vec![])), ctx: ctx.clone(), seen: Default::default(), visible }
     }
 
     pub fn pump(&mut self) {
@@ -101,13 +143,15 @@ impl AppWidgets {
         }
     }
 
-    /// Ask for a fresh picture of a visible widget: right away the first time, then every second.
+    /// A widget is painted this frame: note it as on screen; a picture right away the first time or after a resize.
+    /// Later pictures come from the watcher when the widget changes.
     pub fn request(&self, wid: i32, w_px: f32, h_px: f32, now: f64) {
         let (w, h) = (((w_px / 8.0).round() as i32 * 8).max(8), ((h_px / 8.0).round() as i32 * 8).max(8));
+        self.seen.borrow_mut().insert(wid, (w, h));
         let mut asked = self.asked.borrow_mut();
         let due = match asked.get(&wid) {
             None => true,
-            Some((t, aw, ah)) => now - t > if crate::perf::light() { 2.5 } else { 1.0 } || *aw != w || *ah != h,
+            Some((_, aw, ah)) => *aw != w || *ah != h,
         };
         if due {
             asked.insert(wid, (now, w, h));
@@ -115,12 +159,36 @@ impl AppWidgets {
         }
     }
 
-    /// After a tap the widget usually changes: look again soon.
-    pub fn refresh_soon(&self, wid: i32) {
-        if let Some(e) = self.asked.borrow_mut().get_mut(&wid) {
-            e.0 -= 0.8;
+    /// End of a home frame: the widgets painted in it are the ones on screen. Not focused (another app on top,
+    /// screen off) means none are.
+    pub fn commit_visible(&self, focused: bool) {
+        let seen = std::mem::take(&mut *self.seen.borrow_mut());
+        let seen = if focused { seen } else { HashMap::new() };
+        if let Ok(mut v) = self.visible.lock() {
+            if *v != seen {
+                *v = seen;
+            }
         }
-        self.ctx.request_repaint_after(Duration::from_millis(250));
+    }
+
+    /// The home screen is covered (drawer, settings): no widget is on screen.
+    pub fn hide_all(&self) {
+        self.seen.borrow_mut().clear();
+        if let Ok(mut v) = self.visible.lock() {
+            v.clear();
+        }
+    }
+
+    /// After a tap the widget usually changes: look again soon, even if the change is not noticed.
+    pub fn refresh_soon(&self, wid: i32) {
+        let size = self.asked.borrow().get(&wid).map(|e| (e.1, e.2));
+        if let Some((w, h)) = size {
+            let tx = self.tx.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(180));
+                let _ = tx.send(Req::Render { wid, w, h });
+            });
+        }
     }
 
     pub fn texture(&self, wid: i32) -> Option<TextureId> {
@@ -166,8 +234,9 @@ impl AppWidgets {
             if wid < 0 {
                 return fail("Android would not make a widget");
             }
+            // KWGT's setup screen is a full editor: give the user up to 10 minutes (it was 60 s, and a slow setup lost the widget)
             let wait_for = |prefix: &str| -> Option<bool> {
-                for _ in 0..600 {
+                for _ in 0..6000 {
                     let r = platform::take_widget_result();
                     if r.starts_with(prefix) {
                         return Some(r.ends_with(":ok"));
@@ -199,11 +268,7 @@ impl AppWidgets {
 
     /// Sends a tap to the real view (down, a moment, up).
     pub fn tap(&self, wid: i32, x: f32, y: f32) {
-        crate::bridge::bg(move || {
-            platform::widget_touch(wid, 0, x, y);
-            std::thread::sleep(Duration::from_millis(45));
-            platform::widget_touch(wid, 1, x, y);
-        });
+        crate::bridge::bg(move || platform::widget_tap(wid, x, y));
         self.refresh_soon(wid);
     }
 

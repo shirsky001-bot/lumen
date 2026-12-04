@@ -252,6 +252,10 @@ pub fn widget_render(id: i32, w: i32, h: i32) -> Option<RawIcon> {
     Some(RawIcon { size: w, rgba, mono: false })
 }
 pub fn widget_touch(_: i32, _: i32, _: f32, _: f32) {}
+pub fn widget_tap(_: i32, _: f32, _: f32) {}
+pub fn widget_take_dirty() -> Vec<i32> {
+    vec![]
+}
 pub fn take_widget_result() -> String {
     String::new()
 }

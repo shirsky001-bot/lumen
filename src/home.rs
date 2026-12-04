@@ -189,6 +189,11 @@ impl Lumen {
             let _s = crate::perf::span(crate::perf::Sec::Paint);
             self.paint_home(ctx, &geo, dt);
             self.publish_icon_rects(ctx, &geo);
+            // other apps' widgets painted in this frame are the ones kept fresh
+            let focused = ctx.input(|i| i.focused);
+            self.aw.borrow().commit_visible(focused && self.screen == Screen::Home);
+        } else {
+            self.aw.borrow().hide_all();
         }
         if self.screen == Screen::Home {
             {
@@ -1906,7 +1911,8 @@ fn layer(ctx: &Context, name: &str, idx: usize, screen: Rect, tf: egui::emath::T
     egui::Area::new(id).order(egui::Order::Middle).fixed_pos(screen.min).constrain(false).interactable(false).show(ctx, |ui| {
         ui.set_clip_rect(screen);
         let mut p = ui.painter().clone();
-        p.set_opacity(alpha);
+        // a bouncing spring may overshoot; it moves and scales things, it must never push opacity past 0..1
+        p.set_opacity(alpha.clamp(0.0, 1.0));
         f(&p);
     });
 }

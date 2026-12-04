@@ -13,7 +13,7 @@ Android 8.0+, arm64.
 
 ## Build
 
-Needs Rust with the `aarch64-linux-android` target, `cargo-ndk`, the Android SDK (build-tools, platform 35, NDK) and a JDK 17.
+Needs Rust with the `aarch64-linux-android` target, `cargo-ndk`, the Android SDK (build-tools, platform 35, NDK) a JDK 17 and the Kotlin compiler (`kotlinc` on PATH or `KOTLINC=...`; only the notification panel and lock screen are Kotlin, the stdlib is shrunk by R8 from build-tools).
 
 ```sh
 scripts/build-apk.sh        # signs with the debug key unless LUMEN_KS* are set

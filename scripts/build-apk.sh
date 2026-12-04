@@ -15,7 +15,21 @@ OUT="Lumen-$VERSION.apk"
 rm -rf build && mkdir -p build/classes build/dex build/apk
 cargo ndk -t arm64-v8a -o build/jniLibs build --profile "${PROFILE:-release}"
 javac --release 11 -Xlint:-options -cp "$JAR" -d build/classes java/dev/voer/lumen/*.java
-"$BT/d8" --lib "$JAR" --release --min-api 26 --output build/dex build/classes/dev/voer/lumen/*.class
+# Kotlin: the native notification panel and lock screen (plain Android views). KOTLINC = path to kotlinc;
+# the Kotlin stdlib is shrunk away by R8 to what those two screens use.
+KOTLINC="${KOTLINC:-$(command -v kotlinc || true)}"
+[ -n "$KOTLINC" ] || { echo "kotlinc not found (set KOTLINC)"; exit 1; }
+KSTD="$(dirname "$(readlink -f "$KOTLINC")")/../lib/kotlin-stdlib.jar"
+"$KOTLINC" -nowarn -jvm-target 11 -no-reflect -cp "$JAR:build/classes" -d build/classes kotlin/dev/voer/lumen/*.kt
+cat > build/r8.pro <<'PRO'
+-keep class dev.voer.lumen.** { *; }
+-dontobfuscate
+-dontoptimize
+-dontwarn kotlin.**
+-dontwarn org.jetbrains.annotations.**
+PRO
+(cd build/classes && jar cf ../app-classes.jar dev)
+java -cp "$BT/lib/d8.jar" com.android.tools.r8.R8 --release --min-api 26 --lib "$JAR" --pg-conf build/r8.pro --output build/dex build/app-classes.jar "$KSTD"
 "$BT/aapt2" compile --dir res -o build/res.zip
 "$BT/aapt2" link -o build/base.apk -I "$JAR" --manifest AndroidManifest.xml --min-sdk-version 26 --target-sdk-version 35 \
   --version-code "$CODE" --version-name "$VERSION" build/res.zip

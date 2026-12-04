@@ -91,7 +91,7 @@ public final class Panel {
     }
 
     /** Flips the flashlight. CameraManager.setTorchMode needs no CAMERA permission. Returns the new state. */
-    public static boolean torch(Activity a) {
+    public static boolean torch(Context a) {
         try {
             CameraManager cm = (CameraManager) a.getSystemService(Context.CAMERA_SERVICE);
             for (String id : cm.getCameraIdList()) {
@@ -109,7 +109,7 @@ public final class Panel {
     public static boolean torchState() { return torchOn; }
 
     /** 0 Wi-Fi, 1 Bluetooth, 2 internet panel, 3 settings. Panels (Android 10+) float over Lumen; else the full page. */
-    public static void openSettings(Activity a, int which) {
+    public static void openSettings(Context a, int which) {
         String action;
         switch (which) {
             case 0: action = Build.VERSION.SDK_INT >= 29 ? android.provider.Settings.Panel.ACTION_WIFI : android.provider.Settings.ACTION_WIFI_SETTINGS; break;
@@ -122,5 +122,14 @@ public final class Panel {
         } catch (Throwable t) {
             try { a.startActivity(new Intent(android.provider.Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Throwable ignored) {}
         }
+    }
+
+    /** The system's own notification shade ("Panel sistem"). */
+    @SuppressWarnings({"JavaReflectionMemberAccess", "WrongConstant"})
+    public static void expandSystem(Context c) {
+        try {
+            Object sb = c.getSystemService("statusbar");
+            if (sb != null) sb.getClass().getMethod("expandNotificationsPanel").invoke(sb);
+        } catch (Throwable ignored) {}
     }
 }

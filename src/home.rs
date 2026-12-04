@@ -191,7 +191,9 @@ impl Lumen {
             self.publish_icon_rects(ctx, &geo);
             // other apps' widgets painted in this frame are the ones kept fresh
             let focused = ctx.input(|i| i.focused);
-            self.aw.borrow().commit_visible(focused && self.screen == Screen::Home);
+            // and none while a menu, sheet or finger is busy on home: the taps matter more than a fresh picture
+            let quiet = self.menu.is_none() && !self.overlay_blocks_home() && matches!(self.touch, Touch::Idle);
+            self.aw.borrow().commit_visible(focused && self.screen == Screen::Home && quiet);
         } else {
             self.aw.borrow().hide_all();
         }
@@ -215,6 +217,9 @@ impl Lumen {
             }
             if self.dialog.is_some() {
                 self.dialog_ui(ctx, screen);
+            }
+            if self.panel || self.panel_t.x > 0.01 {
+                self.panel_ui(ctx, screen);
             }
         }
         if self.whats_new.is_some() || self.notes_t.x > 0.01 {
@@ -360,7 +365,7 @@ impl Lumen {
     }
 
     fn overlay_blocks_home(&self) -> bool {
-        self.drawer > 0.02 || self.menu.is_some() || self.dialog.is_some() || self.widget_picker || self.search_open || self.search_t.x > 0.02 || self.whats_new.is_some()
+        self.drawer > 0.02 || self.panel || self.panel_t.x > 0.05 || self.menu.is_some() || self.dialog.is_some() || self.widget_picker || self.search_open || self.search_t.x > 0.02 || self.whats_new.is_some()
     }
 
     // ───────────────────────────── painting ─────────────────────────────

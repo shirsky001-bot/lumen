@@ -328,9 +328,10 @@ pub fn show(l: &mut Lumen, root: &mut Ui) {
                             Some(SettingsPage::Backup) => backup_page(ui, l, &mut c),
                             Some(SettingsPage::About) => about_page(ui, l, &mut c),
                         }
-                        if c.changed && !was_changed && !c.keep_preset {
-                            c.restyle_preset = true;
-                        }
+                        // A single tweak (a color, a size, Bouncy...) no longer turns the preset into Custom: that flip
+                        // silently changed the layout, search pill and fades of Pixel and read as "washed out".
+                        // Picking a preset card is the only thing that changes the preset.
+                        let _ = (was_changed, c.keep_preset);
                         ui.add_space(bottom + 48.0);
                     });
                 });
@@ -689,6 +690,25 @@ fn gestures_page(ui: &mut Ui, l: &mut Lumen, c: &mut Ctl) {
             }
         }
     }
+
+    section(ui, c, "Lock screen Lumen (opsional)");
+    switch_row(ui, c, "Pakai lock screen Lumen", "Tampil di atas kunci sistem. PIN / sidik jari tetap dari sistem", &mut l.cfg.lumen_lock);
+    switch_row(ui, c, "Jumlah notifikasi di lock screen", "Hanya angkanya, isi notifikasi tidak ditampilkan", &mut l.cfg.lock_notif_count);
+    if l.cfg.lumen_lock {
+        note(ui, c, "Kunci sistem tidak pernah dimatikan. Kalau Lumen gagal muncul, yang tampil lock screen bawaan HP seperti biasa.");
+        note(ui, c, "Agar selalu muncul di Funtouch OS: 1) Setelan > Baterai > Konsumsi daya latar belakang > Lumen: Izinkan / Jangan batasi. 2) i Manager > Manajemen aplikasi > Mulai otomatis (Autostart) > aktifkan Lumen. 3) Info aplikasi Lumen > Izin > Tampilkan jendela pop-up saat berjalan di latar belakang: Izinkan. 4) Kunci Lumen di layar Terbaru (tarik kartu ke bawah / ikon gembok) bila ada.");
+        note(ui, c, "Cara pakai: matikan layar, nyalakan lagi, geser ke atas untuk membuka (sistem minta PIN / sidik jari). Ketuk 2x untuk mematikan layar (perlu Lumen di Aksesibilitas).");
+        if button(ui, c, ph::GEAR, "Buka info aplikasi Lumen", false) {
+            platform::app_info("dev.voer.lumen");
+        }
+        if !platform::badge_access() && l.cfg.lock_notif_count {
+            if button(ui, c, ph::BELL, "Izinkan akses notifikasi", false) {
+                platform::ask_badge_access();
+            }
+        }
+    }
+    section(ui, c, "Panel notifikasi Lumen");
+    note(ui, c, "Pilih \"Panel Lumen\" untuk Swipe down di atas. Ketuk notifikasi untuk membuka, geser ke samping untuk menghapus. Senter, Wi-Fi, Bluetooth dan Setelan ada di baris atas. Perlu akses notifikasi (sama dengan badge).");
 }
 
 fn badges_page(ui: &mut Ui, l: &mut Lumen, c: &mut Ctl) {

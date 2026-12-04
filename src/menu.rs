@@ -109,6 +109,32 @@ impl Lumen {
         // A tap anywhere else closes it. While the finger is still down after a long press the drag takes over.
         let bg = Area::new(Id::new("menu-bg")).order(Order::Tooltip).fixed_pos(screen.min).interactable(open).show(ctx, |ui| ui.allocate_rect(screen, Sense::click()));
         let lifted = matches!(self.touch, Touch::Lifted { .. } | Touch::Drag(_)) || !open;
+        let (pressed_at, released_at) = ctx.input(|i| {
+            let find = |down: bool| i.events.iter().rev().find_map(|e| match e {
+                egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, .. } if *pressed == down => Some(*pos),
+                _ => None,
+            });
+            (find(true), find(false))
+        });
+        // remember where the last press began, across frames (egui forgets it on release)
+        // only presses that begin while the menu is up count: the long press that opened it must not run a row
+        if let Some(p) = pressed_at.filter(|_| open && self.menu_up) {
+            self.menu_press = Some(p);
+        }
+        if !open {
+            self.menu_press = None;
+        }
+        let origin = self.menu_press;
+        if released_at.is_some() {
+            self.menu_press = None;
+        }
+        self.menu_up = open;
+        // the menu sits in a scaled layer: compare in the layer's own coordinates
+        let to_layer = ctx.layer_transform_from_global(egui::LayerId::new(Order::Tooltip, Id::new("menu"))).unwrap_or_default();
+        let tapped_in = |r: egui::Rect| match (origin, released_at) {
+            (Some(o), Some(u)) => r.contains(to_layer * o) && r.contains(to_layer * u),
+            _ => false,
+        };
         if bg.inner.clicked() && !lifted && ctx.input(|i| i.time) > self.suppress_click {
             close = true;
         }
@@ -155,7 +181,9 @@ impl Lumen {
                             widgets::glyph_at(p, rect.left_center() + vec2(18.0, 0.0), Align2::LEFT_CENTER, glyph, 20.0, if *danger { col } else { pal.accent });
                             p.text(rect.left_center() + vec2(52.0, 0.0), Align2::LEFT_CENTER, label, font, col);
                         }
-                        if resp.clicked() && !lifted {
+                        // a click, or a release on the row of a press that started on it: on the phone a quick tap
+                        // can land press and release in one frame, and a busy UI thread makes that common
+                        if (resp.clicked() || tapped_in(rect)) && !lifted && act.is_none() {
                             act = Some(a.clone());
                         }
                     }

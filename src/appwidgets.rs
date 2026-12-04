@@ -54,11 +54,23 @@ impl AppWidgets {
         let (tx, rx_req) = channel::<Req>();
         let (tx_done, rx) = channel::<Done>();
         let ctx2 = ctx.clone();
+        // Pictures in flight and what the last one cost. Without these the watcher kept queueing a picture every
+        // 66 ms even when one took longer (a big KWGT widget on a slow phone): the queue grew without end, the phone's
+        // UI thread stayed busy drawing widgets, and taps reached Lumen late (a menu opened but its rows "did nothing").
+        let inflight: Arc<Mutex<std::collections::HashSet<i32>>> = Default::default();
+        let cost_ms = Arc::new(std::sync::atomic::AtomicU64::new(0));
+        let (inflight_w, cost_w) = (inflight.clone(), cost_ms.clone());
         std::thread::spawn(move || {
             while let Ok(req) = rx_req.recv() {
                 match req {
                     Req::Render { wid, w, h } => {
-                        if let Some(r) = platform::widget_render(wid, w, h) {
+                        let t0 = Instant::now();
+                        let r = platform::widget_render(wid, w, h);
+                        cost_w.store(t0.elapsed().as_millis() as u64, std::sync::atomic::Ordering::Relaxed);
+                        if let Ok(mut f) = inflight_w.lock() {
+                            f.remove(&wid);
+                        }
+                        if let Some(r) = r {
                             let hgt = r.rgba.len() / 4 / r.size.max(1);
                             if hgt > 0 {
                                 let _ = tx_done.send(Done::Image { wid, img: ColorImage::from_rgba_premultiplied([r.size, hgt], &r.rgba) });
@@ -85,6 +97,7 @@ impl AppWidgets {
         let visible: Arc<Mutex<HashMap<i32, (i32, i32)>>> = Default::default();
         {
             let (visible, tx) = (visible.clone(), tx.clone());
+            let (inflight, cost_ms) = (inflight.clone(), cost_ms.clone());
             std::thread::spawn(move || {
                 platform::background_thread();
                 let mut last: HashMap<i32, Instant> = HashMap::new();
@@ -97,6 +110,8 @@ impl AppWidgets {
                     }
                     let light = crate::perf::light();
                     let (frame, safety) = if light { (Duration::from_millis(100), Duration::from_secs(5)) } else { (Duration::from_millis(66), Duration::from_secs(3)) };
+                    // never spend more than about a third of the time drawing widgets
+                    let frame = frame.max(Duration::from_millis(3 * cost_ms.load(std::sync::atomic::Ordering::Relaxed)));
                     let changed = platform::widget_take_dirty();
                     let now = Instant::now();
                     for (wid, (w, h)) in &vis {
@@ -105,8 +120,12 @@ impl AppWidgets {
                             None => true,
                             Some(s) => (changed.contains(wid) && s >= frame) || s >= safety,
                         };
-                        if due {
+                        let busy = inflight.lock().map(|f| f.contains(wid)).unwrap_or(false);
+                        if due && !busy {
                             last.insert(*wid, now);
+                            if let Ok(mut f) = inflight.lock() {
+                                f.insert(*wid);
+                            }
                             let _ = tx.send(Req::Render { wid: *wid, w: *w, h: *h });
                         }
                     }

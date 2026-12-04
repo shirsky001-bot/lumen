@@ -322,9 +322,13 @@ pub fn icon_packs() -> Vec<(String, String)> {
 
 // native panel and lock screen: tests only count how often the panel was asked for
 static PANEL_OPENS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-pub fn open_panel() {
+pub fn open_panel() -> bool {
     PANEL_OPENS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    true
 }
+pub fn toast(_: &str) {}
+pub fn note_failure(_: &str) {}
+pub fn kill_self() {}
 pub fn panel_opens() -> usize {
     PANEL_OPENS.load(std::sync::atomic::Ordering::Relaxed)
 }

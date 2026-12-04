@@ -14,6 +14,7 @@ public final class LumenActivity extends NativeActivity {
 
     private static void note(Intent intent) {
         if (intent == null) return;
+        if (intent.getBooleanExtra(LockGuard.EXTRA_LOCK, false)) { LockGuard.requested = true; return; }
         if (intent.hasCategory(Intent.CATEGORY_HOME)) homePressed = true;
         else if (intent.hasCategory(Intent.CATEGORY_LAUNCHER)) settingsRequested = true;
     }
@@ -102,6 +103,7 @@ public final class LumenActivity extends NativeActivity {
         Widgets.start(this);
         Intent i = getIntent();
         if (i != null && i.hasCategory(Intent.CATEGORY_LAUNCHER) && !i.hasCategory(Intent.CATEGORY_HOME)) settingsRequested = true;
+        if (i != null && i.getBooleanExtra(LockGuard.EXTRA_LOCK, false)) LockGuard.requested = true;
     }
 
     @Override

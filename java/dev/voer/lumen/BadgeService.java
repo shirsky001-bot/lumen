@@ -10,6 +10,9 @@ import java.util.concurrent.ConcurrentHashMap;
 /** Counts the notifications of every app so the launcher can show badges. Needs the user's permission. */
 public final class BadgeService extends NotificationListenerService {
     static final Map<String, Integer> counts = new ConcurrentHashMap<>();
+    /** The connected listener, for Lumen's notification panel (Panel.java). Null while not allowed / disconnected. */
+    static volatile BadgeService instance;
+    static volatile int version = 0;
 
     private void recount() {
         try {
@@ -23,11 +26,12 @@ public final class BadgeService extends NotificationListenerService {
             }
             counts.clear();
             counts.putAll(now);
+            version++;
         } catch (Throwable ignored) {}
     }
 
-    @Override public void onListenerConnected() { recount(); }
+    @Override public void onListenerConnected() { instance = this; recount(); }
     @Override public void onNotificationPosted(StatusBarNotification sbn) { recount(); }
     @Override public void onNotificationRemoved(StatusBarNotification sbn) { recount(); }
-    @Override public void onListenerDisconnected() { counts.clear(); }
+    @Override public void onListenerDisconnected() { instance = null; counts.clear(); version++; }
 }

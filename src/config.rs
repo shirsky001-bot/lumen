@@ -78,10 +78,12 @@ pub enum Action {
     Settings,
     Edit,
     Menu,
+    /// Lumen's own notification panel (with flashlight / Wi-Fi / Bluetooth shortcuts)
+    Panel,
 }
 
 impl Action {
-    pub const ALL: [(Action, &'static str); 9] = [
+    pub const ALL: [(Action, &'static str); 10] = [
         (Action::None, "Nothing"),
         (Action::Drawer, "App drawer"),
         (Action::Search, "Search"),
@@ -91,6 +93,7 @@ impl Action {
         (Action::Settings, "Lumen settings"),
         (Action::Edit, "Edit home screen"),
         (Action::Menu, "Home menu"),
+        (Action::Panel, "Panel Lumen"),
     ];
 }
 
@@ -358,6 +361,10 @@ pub struct Config {
     pub notes_seen: String,
     /// which one-time setting updates were applied
     pub migrated: u32,
+    /// optional Lumen lock screen, shown over the system keyguard (which always stays on)
+    pub lumen_lock: bool,
+    /// the Lumen lock screen shows how many notifications there are (never what they say)
+    pub lock_notif_count: bool,
 
     pub pages: Vec<Page>,
     pub dock_items: Vec<Item>,
@@ -403,7 +410,7 @@ impl Default for Config {
             page_dots: true,
             badges: Badges::Dot,
             swipe_up: Action::Drawer,
-            swipe_down: Action::Notifications,
+            swipe_down: Action::Panel,
             double_tap: Action::None,
             lock_layout: false,
             anim_style: AnimStyle::Auto,
@@ -445,6 +452,8 @@ impl Default for Config {
             big: false,
             notes_seen: String::new(),
             migrated: 0,
+            lumen_lock: false,
+            lock_notif_count: true,
             pages: vec![Page::default()],
             dock_items: vec![],
             hidden: vec![],
@@ -503,7 +512,7 @@ impl Config {
                 self.wallpaper_dim = 0.0;
                 self.page_dots = true;
                 self.badges = Badges::Dot;
-                self.swipe_down = Action::Notifications;
+                self.swipe_down = Action::Panel;
                 self.swipe_up = Action::Drawer;
                 self.dock_icon_size = 54.0;
                 self.dots_style = DotsStyle::Bars;
@@ -538,7 +547,7 @@ impl Config {
                 self.wallpaper_dim = 0.0;
                 self.page_dots = true;
                 self.badges = Badges::Dot;
-                self.swipe_down = Action::Notifications;
+                self.swipe_down = Action::Panel;
                 self.swipe_up = Action::Drawer;
                 self.dock_icon_size = 56.0;
                 self.dots_style = DotsStyle::Dots;
@@ -611,7 +620,7 @@ impl Config {
                 self.wallpaper_dim = 0.35; // darkens the system wallpaper so white text stays readable
                 self.page_dots = false;
                 self.badges = Badges::Off;
-                self.swipe_down = Action::Notifications;
+                self.swipe_down = Action::Panel;
                 self.swipe_up = Action::Drawer;
                 self.dock_icon_size = 44.0;
                 self.dots_style = DotsStyle::Dots;
@@ -703,6 +712,13 @@ impl Config {
             c.migrated = 2;
             if c.preset == Preset::Ios {
                 c.search = Search::Bottom;
+            }
+        }
+        if c.migrated < 6 {
+            c.migrated = 6;
+            // 2.3: a swipe down opens Lumen's own panel (it has a button for the system one)
+            if c.swipe_down == Action::Notifications {
+                c.swipe_down = Action::Panel;
             }
         }
         c

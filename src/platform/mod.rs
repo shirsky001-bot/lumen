@@ -141,6 +141,27 @@ impl WidgetProvider {
     }
 }
 
+/// One notification for Lumen's panel, read from the notification listener.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Notif {
+    pub key: String,
+    pub pkg: String,
+    pub title: String,
+    pub text: String,
+    pub when: i64,
+    pub clearable: bool,
+}
+
+#[allow(dead_code)]
+pub fn parse_notifs(s: &str) -> Vec<Notif> {
+    s.lines()
+        .filter_map(|l| {
+            let f: Vec<&str> = l.split('\t').collect();
+            (f.len() >= 6).then(|| Notif { key: f[0].into(), pkg: f[1].into(), title: f[2].into(), text: f[3].into(), when: f[4].parse().unwrap_or(0), clearable: f[5] == "1" })
+        })
+        .collect()
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct Battery {
     pub level: u8,

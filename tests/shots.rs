@@ -41,6 +41,7 @@ fn paint_wallpaper(ui: &egui::Ui, preset: Preset) {
     let (a, b) = match preset {
         Preset::Nothing => (egui::Color32::from_rgb(38, 38, 40), egui::Color32::from_rgb(4, 4, 4)),
         Preset::Pixel => (egui::Color32::from_rgb(70, 110, 170), egui::Color32::from_rgb(20, 32, 70)),
+        Preset::Mono => (egui::Color32::from_rgb(120, 130, 140), egui::Color32::from_rgb(20, 24, 30)),
         _ => (egui::Color32::from_rgb(250, 140, 80), egui::Color32::from_rgb(90, 50, 170)),
     };
     let mut m = egui::Mesh::default();
@@ -84,7 +85,7 @@ fn touch_up(h: &Harness<'_, Option<Lumen>>, p: Pos2) {
 
 #[test]
 fn home_screens() {
-    for (p, name) in [(Preset::Nothing, "nothing"), (Preset::Pixel, "pixel"), (Preset::Ios, "ios")] {
+    for (p, name) in [(Preset::Nothing, "nothing"), (Preset::Pixel, "pixel"), (Preset::Ios, "ios"), (Preset::Mono, "mono")] {
         let mut h = make(p, |_| {});
         shot(&mut h, &format!("{name}-home"));
     }
@@ -110,7 +111,7 @@ fn drawers_and_more() {
 
 #[test]
 fn settings_pages() {
-    for (p, name) in [(Preset::Nothing, "nothing"), (Preset::Pixel, "pixel"), (Preset::Ios, "ios")] {
+    for (p, name) in [(Preset::Nothing, "nothing"), (Preset::Pixel, "pixel"), (Preset::Ios, "ios"), (Preset::Mono, "mono")] {
         let mut h = make(p, |_| {});
         lumen(&mut h).open_settings();
         settle(&mut h);

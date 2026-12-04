@@ -6,7 +6,6 @@ use crate::fonts;
 use crate::phosphor as ph;
 use crate::platform;
 use crate::theme::rgb;
-use crate::update;
 use crate::widgets::{self, cr};
 use egui::{pos2, vec2, Align2, Color32, Context, Frame, Rect, RichText, Sense, Stroke, StrokeKind, Ui};
 
@@ -24,7 +23,6 @@ pub enum SettingsPage {
     Performance,
     Badges,
     Backup,
-    Updates,
     About,
 }
 
@@ -43,7 +41,6 @@ impl SettingsPage {
             SettingsPage::Performance => "Performance",
             SettingsPage::Badges => "Notification badges",
             SettingsPage::Backup => "Backup and reset",
-            SettingsPage::Updates => "Updates",
             SettingsPage::About => "About",
         }
     }
@@ -245,7 +242,7 @@ pub fn show(l: &mut Lumen, root: &mut Ui) {
     let (off, alpha) = match l.cfg.preset {
         Preset::Ios => (vec2((1.0 - t) * screen.width(), 0.0), 1.0),
         Preset::Pixel | Preset::Custom => (vec2(0.0, (1.0 - tc) * 56.0), tc),
-        Preset::Nothing => (vec2(0.0, 0.0), tc),
+        Preset::Nothing | Preset::Mono => (vec2(0.0, 0.0), tc),
     };
 
     // sub pages push and pop with the same spring
@@ -298,7 +295,7 @@ pub fn show(l: &mut Lumen, root: &mut Ui) {
                 let body = ui.available_rect_before_wrap();
                 crate::scroll::show(ui, &mut sc, ("settings-scroll", pk), body, tc > 0.98, |ui| {
                     Frame::NONE.inner_margin(egui::Margin::symmetric(18, 0)).show(ui, |ui| {
-                        c.keep_preset = matches!(page, None | Some(SettingsPage::Performance | SettingsPage::Behavior | SettingsPage::Gestures | SettingsPage::Backup | SettingsPage::Updates | SettingsPage::About));
+                        c.keep_preset = matches!(page, None | Some(SettingsPage::Performance | SettingsPage::Behavior | SettingsPage::Gestures | SettingsPage::Backup | SettingsPage::About));
                         let was_changed = c.changed;
                         match page {
                             None => main_page(ui, l, &mut c),
@@ -314,7 +311,6 @@ pub fn show(l: &mut Lumen, root: &mut Ui) {
                             Some(SettingsPage::Performance) => performance_page(ui, l, &mut c),
                             Some(SettingsPage::Badges) => badges_page(ui, l, &mut c),
                             Some(SettingsPage::Backup) => backup_page(ui, l, &mut c),
-                            Some(SettingsPage::Updates) => updates_page(ui, l, &mut c),
                             Some(SettingsPage::About) => about_page(ui, l, &mut c),
                         }
                         if c.changed && !was_changed && !c.keep_preset {
@@ -366,7 +362,6 @@ fn main_page(ui: &mut Ui, l: &mut Lumen, c: &mut Ctl) {
     section(ui, c, "Style");
     preset_cards(ui, l, c);
     ui.add_space(10.0);
-    let st = l.upd.state();
     for (glyph, title, sub, page, badge) in [
         (ph::PALETTE, "Look and colors", "Mode, Material You, accent, fonts", SettingsPage::Look, false),
         (ph::HOUSE_SIMPLE, "Home screen", "Grid, search bar, App Library, widgets", SettingsPage::Home, false),
@@ -380,7 +375,6 @@ fn main_page(ui: &mut Ui, l: &mut Lumen, c: &mut Ctl) {
         (ph::LIGHTNING, "Performance", "Smooth mode for weaker phones, diagnostics", SettingsPage::Performance, false),
         (ph::BELL, "Notification badges", "Dots or counts on icons", SettingsPage::Badges, false),
         (ph::FLOPPY_DISK, "Backup and reset", "Copy your layout, restore it, start over", SettingsPage::Backup, false),
-        (ph::DOWNLOAD_SIMPLE, "Updates", &format!("Lumen {}", l.version), SettingsPage::Updates, st.available.is_some()),
         (ph::INFO, "About", "Lumen is open source and written in Rust", SettingsPage::About, false),
     ] {
         if nav_row(ui, c, glyph, title, sub, badge) {
@@ -389,12 +383,12 @@ fn main_page(ui: &mut Ui, l: &mut Lumen, c: &mut Ctl) {
     }
 }
 
-/// Three little phones that draw the look of each preset.
+/// Little phones that draw the look of each preset.
 fn preset_cards(ui: &mut Ui, l: &mut Lumen, c: &mut Ctl) {
-    let w = (ui.available_width() - 20.0) / 3.0;
+    let w = (ui.available_width() - 30.0) / 4.0;
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 10.0;
-        for (p, name) in [(Preset::Nothing, "Nothing"), (Preset::Pixel, "Pixel"), (Preset::Ios, "iOS")] {
+        for (p, name) in [(Preset::Nothing, "Nothing"), (Preset::Pixel, "Pixel"), (Preset::Ios, "iOS"), (Preset::Mono, "Mono")] {
             ui.vertical(|ui| {
                 let (rect, resp) = ui.allocate_exact_size(vec2(w, w * 1.9), Sense::click());
                 let on = l.cfg.preset == p;
@@ -419,6 +413,7 @@ fn paint_preview(p: &egui::Painter, r: Rect, preset: Preset, _pal: &crate::theme
     let (top, bot) = match preset {
         Preset::Nothing => (Color32::from_rgb(20, 20, 22), Color32::from_rgb(0, 0, 0)),
         Preset::Pixel => (Color32::from_rgb(86, 125, 190), Color32::from_rgb(34, 52, 96)),
+        Preset::Mono => (Color32::from_rgb(28, 28, 30), Color32::from_rgb(0, 0, 0)),
         _ => (Color32::from_rgb(255, 154, 90), Color32::from_rgb(120, 60, 190)),
     };
     // rounded card with a vertical gradient: round caps, square gradient in between
@@ -456,6 +451,9 @@ fn paint_preview(p: &egui::Painter, r: Rect, preset: Preset, _pal: &crate::theme
                 Preset::Pixel => {
                     clip.circle_filled(rect.center(), icon / 2.0, cols_c[i % 4]);
                 }
+                Preset::Mono => {
+                    clip.circle_stroke(rect.center(), icon * 0.4, Stroke::new(1.0, Color32::WHITE));
+                }
                 _ => {
                     clip.rect_filled(rect, cr(icon * 0.225), cols_c[i % 4]);
                 }
@@ -469,6 +467,11 @@ fn paint_preview(p: &egui::Painter, r: Rect, preset: Preset, _pal: &crate::theme
             clip.rect_filled(card, cr(10.0), Color32::from_black_alpha(190));
             crate::widgets::dot_text(&clip, pos2(card.center().x - crate::widgets::dot_text_width("10:24", w * 0.026) / 2.0, card.top() + w * 0.07), "10:24", w * 0.026, Color32::WHITE, Color32::from_rgb(215, 25, 33), false);
         }
+        Preset::Mono => {
+            for (i, t) in ["Sat", "Oct", "24"].iter().enumerate() {
+                clip.text(r.min + vec2(pad, w * 0.16 + i as f32 * w * 0.17), Align2::LEFT_TOP, *t, egui::FontId::proportional(w * 0.17), Color32::WHITE);
+            }
+        }
         Preset::Pixel => {
             clip.text(r.min + vec2(pad, w * 0.2), Align2::LEFT_TOP, "Sat, Oct 24", egui::FontId::proportional(w * 0.12), Color32::WHITE);
         }
@@ -479,16 +482,18 @@ fn paint_preview(p: &egui::Painter, r: Rect, preset: Preset, _pal: &crate::theme
             }
         }
     }
-    draw_icons(r.top() + w * 0.66, 4);
-    draw_icons(r.top() + w * 0.66 + w * 0.25, 4);
-    draw_icons(r.top() + w * 0.66 + w * 0.5, 2);
+    if preset != Preset::Mono {
+        draw_icons(r.top() + w * 0.66, 4);
+        draw_icons(r.top() + w * 0.66 + w * 0.25, 4);
+        draw_icons(r.top() + w * 0.66 + w * 0.5, 2);
+    }
     // dock / search
     match preset {
         Preset::Pixel => {
             draw_icons(r.bottom() - icon * 2.2 - 6.0, 4);
             clip.rect_filled(Rect::from_min_size(pos2(r.left() + pad, r.bottom() - icon * 1.05 - 4.0), vec2(w - 2.0 * pad, icon * 0.9)), cr(icon * 0.45), Color32::from_black_alpha(130));
         }
-        Preset::Nothing => draw_icons(r.bottom() - icon * 1.4, 4),
+        Preset::Nothing | Preset::Mono => draw_icons(r.bottom() - icon * 1.4, 4),
         _ => {
             let dock = Rect::from_min_size(pos2(r.left() + pad * 0.6, r.bottom() - icon * 1.6), vec2(w - 1.2 * pad, icon * 1.25));
             clip.rect_filled(dock, cr(icon * 0.5), Color32::from_white_alpha(70));
@@ -718,55 +723,16 @@ fn backup_page(ui: &mut Ui, l: &mut Lumen, c: &mut Ctl) {
     }
 }
 
-fn updates_page(ui: &mut Ui, l: &mut Lumen, c: &mut Ctl) {
-    let st = l.upd.state();
-    ui.add_space(8.0);
-    ui.label(RichText::new(format!("Lumen {}", l.version)).font(c.body(20.0, true)).color(c.pal.text));
-    let status = match (&st.available, st.busy, st.checked) {
-        (_, true, _) if st.progress.is_some() => format!("Downloading… {}%", st.progress.unwrap_or(0)),
-        (_, true, _) => "Looking…".to_string(),
-        (Some(r), _, _) => format!("Version {} is ready", r.version),
-        (None, _, true) => "This is the newest version".to_string(),
-        _ => String::new(),
-    };
-    if !status.is_empty() {
-        ui.label(RichText::new(status).font(c.body(15.0, false)).color(c.pal.dim));
-    }
-    if let Some(r) = &st.available {
-        ui.add_space(8.0);
-        for line in update::plain(&r.notes).iter().take(16) {
-            ui.label(RichText::new(line).font(c.body(14.0, false)).color(c.pal.dim));
-        }
-    }
-    if !st.message.is_empty() {
-        ui.add_space(6.0);
-        ui.label(RichText::new(&st.message).font(c.body(14.0, false)).color(c.pal.accent));
-    }
-    ui.add_space(12.0);
-    let ctx = c.ctx.clone();
-    if st.available.is_some() {
-        if button(ui, c, ph::DOWNLOAD_SIMPLE, "Update now", !st.busy) && !st.busy {
-            l.upd.install(move || ctx.request_repaint());
-        }
-    } else if button(ui, c, ph::ARROW_CLOCKWISE, "Check for updates", false) && !st.busy {
-        l.upd.check(move || ctx.request_repaint());
-    }
-    if button(ui, c, ph::SPARKLE, "What is new in this version", false) {
-        l.show_current_notes();
-        l.screen = Screen::Home;
-    }
-    switch_row(ui, c, "Look for updates on start", "", &mut l.cfg.auto_update);
-    if st.busy {
-        c.ctx.request_repaint_after(std::time::Duration::from_millis(200));
-    }
-}
-
 fn about_page(ui: &mut Ui, l: &mut Lumen, c: &mut Ctl) {
     ui.add_space(10.0);
     ui.label(RichText::new(format!("Lumen {}", l.version)).font(c.body(22.0, true)).color(c.pal.text));
     ui.add_space(6.0);
     note(ui, c, "A fast, customizable launcher written in Rust. Fonts: Google Sans, Inter and DM Mono (SIL Open Font License). Icons: Phosphor (MIT).");
     ui.add_space(14.0);
+    if button(ui, c, ph::SPARKLE, "What is new in this version", false) {
+        l.show_current_notes();
+        l.screen = Screen::Home;
+    }
     if button(ui, c, ph::ARROW_SQUARE_OUT, "github.com/veelvoer/lumen", false) {
         platform::open_url("https://github.com/veelvoer/lumen");
     }

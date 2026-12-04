@@ -103,6 +103,8 @@ pub fn app_icon(p: &Painter, rect: Rect, app: &App, icons: &mut Icons, cfg: &Con
     let radius = plate_radius(cfg, rect.width());
     let fade = |c: Color32| c.gamma_multiply(alpha);
     match icons.get(app) {
+        // Minimal Mono: just the thin white outline, no plate
+        Some(ic) if ic.mono && cfg.preset == Preset::Mono => textured(p, ic.tex, ic.uv, ic.texel, rect, fade(pal.glyph), rot),
         Some(ic) if ic.mono => {
             match icons.plates() {
                 Some((plate, ring)) => {
